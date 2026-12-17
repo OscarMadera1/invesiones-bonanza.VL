@@ -1,0 +1,112 @@
+{% extends 'base.html' %}
+{% load crispy_forms_tags %}
+
+{% block title %}Registrar Cierre de Caja{% endblock %}
+
+{% block content %}
+<div class="container mt-4" style="max-width: 780px;">
+    <h2 class="mb-3"><i class="fas fa-calculator me-2"></i>Cierre de Caja Diario</h2>
+
+    <!-- Resumen automático en tiempo real -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-3">
+            <div class="card bg-light">
+                <div class="card-body py-2">
+                    <div class="small text-muted">Recaudo Efectivo</div>
+                    <div class="fs-5 fw-bold text-success" id="resEfectivo">$0.00</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card bg-light">
+                <div class="card-body py-2">
+                    <div class="small text-muted">Recaudo Digital</div>
+                    <div class="fs-5 fw-bold text-info" id="resDigital">$0.00</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card bg-light">
+                <div class="card-body py-2">
+                    <div class="small text-muted">Efectivo Esperado</div>
+                    <div class="fs-5 fw-bold text-primary" id="resEsperado">$0.00</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card bg-light">
+                <div class="card-body py-2">
+                    <div class="small text-muted">Diferencia</div>
+                    <div class="fs-5 fw-bold" id="resDiferencia">$0.00</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card p-4 shadow-sm">
+        <form method="post">
+            {% csrf_token %}
+            {{ form|crispy }}
+            <div class="mt-3">
+                <button type="submit" class="btn btn-success">Guardar Cierre de Caja</button>
+                <a href="{% url 'bonanza_cobros:cierre_list' %}" class="btn btn-secondary">Cancelar</a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const apiUrl = "{% url 'bonanza_cobros:cierre_resumen_api' %}";
+    const cobradorInput = document.getElementById('id_cobrador');
+    const fechaInput = document.getElementById('id_fecha');
+    const gastosInput = document.getElementById('id_gastos_ruta');
+    const entregadoInput = document.getElementById('id_efectivo_entregado');
+
+    let efectivoActual = 0;
+
+    function recalcularCuadre() {
+        const gastos = parseFloat(gastosInput.value) || 0;
+        const entregado = parseFloat(entregadoInput.value) || 0;
+        const esperado = Math.max(0, efectivoActual - gastos);
+        const diff = entregado - esperado;
+
+        document.getElementById('resEsperado').textContent = '$' + esperado.toFixed(2);
+        const diffEl = document.getElementById('resDiferencia');
+        diffEl.textContent = '$' + diff.toFixed(2);
+        diffEl.className = 'fs-5 fw-bold ' + (diff < 0 ? 'text-danger' : (diff > 0 ? 'text-primary' : 'text-success'));
+    }
+
+    function consultarRecaudo() {
+        const cobradorId = cobradorInput ? cobradorInput.value : '';
+        const fecha = fechaInput ? fechaInput.value : '';
+        if (!cobradorId || !fecha) return;
+
+        fetch(`${apiUrl}?cobrador_id=${encodeURIComponent(cobradorId)}&fecha=${encodeURIComponent(fecha)}`)
+            .then(r => r.json())
+            .then(data => {
+                if (data.success) {
+                    efectivoActual = data.total_efectivo || 0;
+                    document.getElementById('resEfectivo').textContent = '$' + efectivoActual.toFixed(2);
+                    document.getElementById('resDigital').textContent = '$' + (data.total_digital || 0).toFixed(2);
+                    if (!entregadoInput.value || parseFloat(entregadoInput.value) === 0) {
+                        const gastos = parseFloat(gastosInput.value) || 0;
+                        entregadoInput.value = Math.max(0, efectivoActual - gastos).toFixed(2);
+                    }
+                    recalcularCuadre();
+                }
+            })
+            .catch(() => {});
+    }
+
+    if (cobradorInput) cobradorInput.addEventListener('change', consultarRecaudo);
+    if (fechaInput) fechaInput.addEventListener('change', consultarRecaudo);
+    if (gastosInput) gastosInput.addEventListener('input', recalcularCuadre);
+    if (entregadoInput) entregadoInput.addEventListener('input', recalcularCuadre);
+
+    consultarRecaudo();
+});
+</script>
+{% endblock %}

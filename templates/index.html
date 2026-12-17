@@ -1,1 +1,205 @@
 {% extends 'base.html' %}
+
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-2">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+        <h2 class="mb-0"><i class="fas fa-tachometer-alt me-2"></i>Panel Financiero y Operativo</h2>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'ventas:venta_crear' %}" class="btn btn-primary btn-sm"><i class="fas fa-plus me-1"></i> Nueva Venta</a>
+            <a href="{% url 'bonanza_cobros:pago_create' %}" class="btn btn-success btn-sm"><i class="fas fa-credit-card me-1"></i> Registrar Pago</a>
+            <a href="{% url 'bonanza_clientes:cliente_create' %}" class="btn btn-outline-primary btn-sm"><i class="fas fa-user-plus me-1"></i> Nuevo Cliente</a>
+        </div>
+    </div>
+
+    <!-- Tarjetas KPI principales -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-6 col-xl-3">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="text-muted small text-uppercase">Ventas Hoy ({{ ventas_hoy_count }})</div>
+                    <div class="fs-3 fw-bold text-primary">${{ ventas_hoy_monto|floatformat:0 }}</div>
+                    <small class="text-muted">Mes actual: ${{ ventas_mes_monto|floatformat:0 }}</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6 col-xl-3">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="text-muted small text-uppercase">Recaudo Hoy</div>
+                    <div class="fs-3 fw-bold text-success">${{ recaudo_hoy_monto|floatformat:0 }}</div>
+                    <small class="text-muted">Mes actual: ${{ recaudo_mes_monto|floatformat:0 }}</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6 col-xl-3">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="text-muted small text-uppercase">Cartera Pendiente</div>
+                    <div class="fs-3 fw-bold text-warning">${{ cartera_pendiente|floatformat:0 }}</div>
+                    <small class="text-danger fw-semibold">
+                        En mora: ${{ cartera_vencida|floatformat:0 }} ({{ cuotas_vencidas_count }} cuota{{ cuotas_vencidas_count|pluralize:"s" }})
+                    </small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6 col-xl-3">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="text-muted small text-uppercase">Operación</div>
+                    <div class="fs-5 fw-bold">{{ total_clientes }} Clientes · {{ total_productos }} Productos</div>
+                    <small class="{% if stock_bajo > 0 %}text-danger fw-semibold{% else %}text-success{% endif %}">
+                        Alertas stock bajo: {{ stock_bajo }}
+                    </small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Gráficos -->
+    <div class="row g-4 mb-4">
+        <div class="col-lg-8">
+            <div class="card h-100">
+                <div class="card-header">Ventas vs. Recaudo (Últimos 7 días)</div>
+                <div class="card-body">
+                    <canvas id="chartVentasRecaudo" height="110"></canvas>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="card h-100">
+                <div class="card-header">Estado de Cartera Pendiente</div>
+                <div class="card-body d-flex align-items-center justify-content-center">
+                    <canvas id="chartCartera" height="200"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tablas operativas -->
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <div class="card h-100">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span>Próximas Cuotas por Cobrar / En Mora</span>
+                    <a href="{% url 'bonanza_cobros:cuota_list' %}?estado=pendientes" class="btn btn-sm btn-light">Ver todas</a>
+                </div>
+                <div class="card-body table-responsive">
+                    {% if proximas_cuotas %}
+                    <table class="table table-sm table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th>Cliente</th>
+                                <th>Vencimiento</th>
+                                <th>Saldo</th>
+                                <th>Estado</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for cuota in proximas_cuotas %}
+                            <tr>
+                                <td><a href="{% url 'bonanza_clientes:cliente_detail' cuota.cliente.pk %}">{{ cuota.cliente }}</a></td>
+                                <td>{{ cuota.fecha_vencimiento|date:"d/m/Y" }}</td>
+                                <td class="fw-semibold">${{ cuota.saldo_pendiente|floatformat:2 }}</td>
+                                <td>
+                                    {% if cuota.esta_vencida %}
+                                        <span class="badge bg-danger">Vencida</span>
+                                    {% else %}
+                                        <span class="badge bg-warning text-dark">Pendiente</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <a href="{% url 'bonanza_cobros:pago_create' %}?cuota={{ cuota.id }}" class="btn btn-sm btn-success">
+                                        <i class="bi bi-cash-coin"></i> Pagar
+                                    </a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% else %}
+                    <p class="text-muted mb-0">No hay cuotas pendientes por cobrar.</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-5">
+            <div class="card h-100">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span>Alertas de Stock Bajo</span>
+                    <a href="{% url 'inventario:lista_bodegas' %}" class="btn btn-sm btn-light">Ver bodegas</a>
+                </div>
+                <div class="card-body table-responsive">
+                    {% if stock_bajo_items %}
+                    <table class="table table-sm table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th>Producto</th>
+                                <th>Bodega</th>
+                                <th>Stock</th>
+                                <th>Mín.</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in stock_bajo_items %}
+                            <tr>
+                                <td>{{ item.producto.nombre }}</td>
+                                <td><a href="{% url 'inventario:inventario_bodega' item.bodega.id %}">{{ item.bodega.nombre }}</a></td>
+                                <td><span class="badge bg-danger">{{ item.cantidad }}</span></td>
+                                <td>{{ item.cantidad_minima }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% else %}
+                    <p class="text-success mb-0"><i class="bi bi-check-circle me-1"></i> Todo el inventario está sobre el stock mínimo.</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    new Chart(document.getElementById('chartVentasRecaudo'), {
+        type: 'bar',
+        data: {
+            labels: {{ labels_7d|safe }},
+            datasets: [
+                {
+                    label: 'Ventas ($)',
+                    data: {{ ventas_7d|safe }},
+                    backgroundColor: 'rgba(52, 152, 219, 0.7)'
+                },
+                {
+                    label: 'Recaudo ($)',
+                    data: {{ recaudo_7d|safe }},
+                    backgroundColor: 'rgba(46, 204, 113, 0.7)'
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            scales: { y: { beginAtZero: true } }
+        }
+    });
+
+    new Chart(document.getElementById('chartCartera'), {
+        type: 'doughnut',
+        data: {
+            labels: ['Al día ($)', 'En mora ($)'],
+            datasets: [{
+                data: {{ cartera_chart|safe }},
+                backgroundColor: ['#f39c12', '#e74c3c']
+            }]
+        },
+        options: { responsive: true }
+    });
+});
+</script>
+{% endblock %}

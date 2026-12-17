@@ -5,7 +5,16 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h2>Inventario - {{ bodega.nombre }}</h2>
-    <a href="{% url 'inventario:crear_inventario_bodega' bodega.id %}" class="btn btn-success mb-3"> <i class="bi bi-plus-circle"></i> Agregar Producto</a>
+    {% if user_role == 'admin' %}
+    <div>
+        <a href="{% url 'inventario:registrar_movimiento' %}?bodega={{ bodega.id }}" class="btn btn-outline-primary mb-3 me-2">
+            <i class="fas fa-exchange-alt"></i> Movimiento / Traslado
+        </a>
+        <a href="{% url 'inventario:crear_inventario_bodega' bodega.id %}" class="btn btn-success mb-3">
+            <i class="bi bi-plus-circle"></i> Agregar Producto
+        </a>
+    </div>
+    {% endif %}
 </div>
     <table class="table table-hover table-striped datatable">
     <thead class="table-dark">
@@ -13,8 +22,10 @@
             <th>#</th>
             <th>Producto</th>
             <th>Cantidad</th>
+            <th>Stock Mínimo</th>
             <th>Descripción</th>
             <th>Proveedor</th>
+            <th>Acciones</th>
         </tr>
     </thead>
     <tbody>
@@ -22,9 +33,23 @@
         <tr>
             <td>{{ forloop.counter }}</td>
             <td>{{ item.producto.nombre }}</td>
-            <td>{{ item.cantidad }}</td>
+            <td>
+                {{ item.cantidad }}
+                {% if item.cantidad <= item.cantidad_minima %}
+                <span class="badge bg-danger ms-1">Stock bajo</span>
+                {% endif %}
+            </td>
+            <td>{{ item.cantidad_minima }}</td>
             <td>{{ item.producto.descripcion }}</td>
             <td>{{ item.producto.proveedor }}</td>
+            <td>
+                <a href="{% url 'inventario:editar_inventario_bodega' bodega.id item.id %}" title="Editar" class="btn btn-sm btn-primary">
+                    <i class="bi bi-pencil-square"></i>
+                </a>
+                <a href="{% url 'inventario:eliminar_inventario_bodega' bodega.id item.id %}" title="Eliminar" class="btn btn-sm btn-danger">
+                    <i class="bi bi-trash"></i>
+                </a>
+            </td>
         </tr>
         {% endfor %}
     </tbody>

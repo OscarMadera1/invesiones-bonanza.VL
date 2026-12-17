@@ -1,0 +1,527 @@
+{% extends 'base.html' %}
+{% load cobros_extras %}
+
+{% block title %}Hoja de Ruta - {{ ruta.nombre }}{% endblock %}
+
+{% block extra_css %}
+<style>
+.route-marker {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    color: #fff;
+    font-weight: 700;
+    font-size: 13px;
+    border: 2px solid #fff;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+.route-marker-vencida { background-color: #dc3545; }
+.route-marker-pendiente { background-color: #f39c12; }
+.route-marker-inicio { background-color: #0d6efd; }
+
+@media print {
+    #sidebar, .navbar-top, footer, .no-print {
+        display: none !important;
+    }
+    .main-content {
+        padding: 0 !important;
+        margin: 0 !important;
+    }
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <div>
+            <h2 class="mb-0"><i class="fas fa-route me-2"></i>Hoja de Ruta: {{ ruta.nombre }}</h2>
+            <small class="text-muted">
+                Fecha: <strong>{{ ruta.fecha_programada|date:"d/m/Y" }}</strong> ·
+                Cobrador: <strong>{{ ruta.cobrador }}</strong> ·
+                Zona/Municipio: <strong>{{ ruta.zona|default:ruta.municipio }}</strong>
+            </small>
+        </div>
+        <div class="d-flex flex-wrap gap-2 no-print">
+            <button type="button" id="btnOptimizarGps" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-crosshair"></i> Optimizar desde mi GPS
+            </button>
+            {% if google_maps_url %}
+            <a href="{{ google_maps_url }}" target="_blank" rel="noopener" class="btn btn-success btn-sm">
+                <i class="bi bi-geo-alt-fill"></i> Abrir en Google Maps
+            </a>
+            {% endif %}
+            <a href="{% url 'bonanza_cobros:cierre_create' %}" class="btn btn-outline-dark btn-sm">
+                <i class="fas fa-calculator"></i> Cierre de Caja
+            </a>
+            <button type="button" onclick="window.print()" class="btn btn-primary btn-sm">
+                <i class="bi bi-printer"></i> Imprimir Hoja
+            </button>
+            <a href="{% url 'bonanza_cobros:ruta_list' %}" class="btn btn-secondary btn-sm">Volver</a>
+        </div>
+    </div>
+
+    <!-- Resumen de jornada -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-3">
+            <div class="card">
+                <div class="card-body">
+                    <div class="text-muted small text-uppercase">Clientes por Visitar</div>
+                    <div class="fs-4 fw-bold">{{ clientes_pendientes }}</div>
+                    <small class="text-muted">{{ paradas_ordenadas|length }} con GPS · {{ paradas_sin_gps|length }} sin GPS</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card">
+                <div class="card-body">
+                    <div class="text-muted small text-uppercase">Saldo Por Cobrar</div>
+                    <div class="fs-4 fw-bold text-warning">${{ total_por_cobrar|floatformat:2 }}</div>
+                    <small class="text-danger fw-semibold">{{ cuotas_vencidas_count }} cuota{{ cuotas_vencidas_count|pluralize:"s" }} en mora</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card">
+                <div class="card-body">
+                    <div class="text-muted small text-uppercase">Recorrido Estimado</div>
+                    <div class="fs-4 fw-bold text-primary" id="distanciaRutaTexto">{{ distancia_total_km }} km</div>
+                    <small class="text-muted" id="tiempoRutaTexto">Calculado por distancia directa</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card">
+                <div class="card-body">
+                    <div class="text-muted small text-uppercase">Recaudado en Jornada</div>
+                    <div class="fs-4 fw-bold text-success">${{ total_recaudado_jornada|floatformat:2 }}</div>
+                    <small class="text-muted">{{ pagos_jornada|length }} pago{{ pagos_jornada|length|pluralize:"s" }} hoy</small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Mapa interactivo del recorrido optimizado -->
+    <div class="card mb-4 no-print">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span><i class="fas fa-map-marked-alt me-2"></i>Mapa de Recorrido Optimizado</span>
+            <div class="small">
+                <span class="badge bg-danger me-1">En mora</span>
+                <span class="badge bg-warning text-dark me-1">Pendiente</span>
+                {% if punto_inicio %}<span class="badge bg-primary">Mi ubicación inicio</span>{% endif %}
+            </div>
+        </div>
+        <div class="card-body">
+            {% if paradas_ordenadas %}
+                <div id="mapRutaCobro" style="height: 430px; border-radius: 8px;"></div>
+            {% else %}
+                <div class="alert alert-info mb-0">
+                    <i class="bi bi-info-circle me-1"></i>
+                    Aún no hay clientes con coordenadas GPS en esta ruta. Edita un cliente o registra una venta con ubicación GPS para visualizar el recorrido optimizado.
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Orden optimizado de paradas con GPS -->
+    {% if paradas_ordenadas %}
+    <div class="card mb-4">
+        <div class="card-header">Orden Óptimo de Visitas ({{ paradas_ordenadas|length }} parada{{ paradas_ordenadas|length|pluralize:"s" }})</div>
+        <div class="card-body table-responsive">
+            <table class="table table-bordered table-striped table-hover mb-0">
+                <thead class="table-dark">
+                    <tr>
+                        <th style="width: 70px;">Orden</th>
+                        <th>Cliente</th>
+                        <th>Dirección / Teléfono</th>
+                        <th>Tramo</th>
+                        <th>Cuotas</th>
+                        <th>Saldo Total</th>
+                        <th>Estado</th>
+                        <th class="no-print">Acción</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in paradas_ordenadas %}
+                    <tr>
+                        <td class="text-center">
+                            <span class="badge rounded-pill {% if p.tiene_vencida %}bg-danger{% else %}bg-warning text-dark{% endif %} fs-6">
+                                #{{ p.orden }}
+                            </span>
+                        </td>
+                        <td>
+                            <a href="{% url 'bonanza_clientes:cliente_detail' p.cliente.pk %}">{{ p.cliente }}</a>
+                        </td>
+                        <td>
+                            {{ p.cliente.direccion }}<br>
+                            <small class="text-muted"><i class="bi bi-telephone"></i> {{ p.cliente.telefono }}</small>
+                        </td>
+                        <td>
+                            {% if p.distancia_tramo_km > 0 %}{{ p.distancia_tramo_km }} km{% else %}<span class="text-muted">Inicio</span>{% endif %}
+                        </td>
+                        <td>{{ p.cuotas|length }}</td>
+                        <td class="fw-bold text-danger">${{ p.saldo_total|floatformat:2 }}</td>
+                        <td>
+                            {% if p.tiene_vencida %}
+                                <span class="badge bg-danger">En mora</span>
+                            {% else %}
+                                <span class="badge bg-warning text-dark">Pendiente</span>
+                            {% endif %}
+                        </td>
+                        <td class="no-print text-nowrap">
+                            <a href="{% url 'bonanza_cobros:pago_create' %}?cuota={{ p.cuota_principal.id }}&next={{ request.path|urlencode }}"
+                               class="btn btn-sm btn-success">
+                                <i class="bi bi-cash-coin"></i> Cobrar
+                            </a>
+                            <a href="{% url 'bonanza_cobros:visita_create' %}?ruta={{ ruta.id }}&cliente={{ p.cliente.id }}&cuota={{ p.cuota_principal.id }}&next={{ request.path|urlencode }}"
+                               class="btn btn-sm btn-outline-warning" title="Registrar novedad / promesa">
+                                <i class="bi bi-clipboard-plus"></i>
+                            </a>
+                            {% with wa_url=p.cuota_principal|whatsapp_cuota_url %}
+                            {% if wa_url %}
+                            <a href="{{ wa_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-success" title="Recordatorio por WhatsApp">
+                                <i class="fab fa-whatsapp"></i>
+                            </a>
+                            {% endif %}
+                            {% endwith %}
+                            <a href="https://www.google.com/maps/search/?api=1&query={{ p.lat|stringformat:'f' }},{{ p.lon|stringformat:'f' }}"
+                               target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary" title="Ir con Google Maps">
+                                <i class="bi bi-cursor-fill"></i>
+                            </a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Clientes de la ruta sin GPS -->
+    {% if paradas_sin_gps %}
+    <div class="card mb-4 border-warning">
+        <div class="card-header bg-warning text-dark">
+            <i class="bi bi-exclamation-triangle me-1"></i>
+            Clientes Pendientes Sin Ubicación GPS ({{ paradas_sin_gps|length }})
+        </div>
+        <div class="card-body table-responsive">
+            <table class="table table-sm table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>Cliente</th>
+                        <th>Dirección / Teléfono</th>
+                        <th>Saldo Total</th>
+                        <th>Estado</th>
+                        <th class="no-print">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in paradas_sin_gps %}
+                    <tr>
+                        <td><a href="{% url 'bonanza_clientes:cliente_detail' p.cliente.pk %}">{{ p.cliente }}</a></td>
+                        <td>{{ p.cliente.direccion }} · <small class="text-muted">{{ p.cliente.telefono }}</small></td>
+                        <td class="fw-bold text-danger">${{ p.saldo_total|floatformat:2 }}</td>
+                        <td>
+                            {% if p.tiene_vencida %}
+                                <span class="badge bg-danger">En mora</span>
+                            {% else %}
+                                <span class="badge bg-warning text-dark">Pendiente</span>
+                            {% endif %}
+                        </td>
+                        <td class="no-print text-nowrap">
+                            <a href="{% url 'bonanza_cobros:pago_create' %}?cuota={{ p.cuota_principal.id }}&next={{ request.path|urlencode }}"
+                               class="btn btn-sm btn-success">
+                                <i class="bi bi-cash-coin"></i> Cobrar
+                            </a>
+                            <a href="{% url 'bonanza_cobros:visita_create' %}?ruta={{ ruta.id }}&cliente={{ p.cliente.id }}&cuota={{ p.cuota_principal.id }}&next={{ request.path|urlencode }}"
+                               class="btn btn-sm btn-outline-warning" title="Registrar novedad">
+                                <i class="bi bi-clipboard-plus"></i>
+                            </a>
+                            {% with wa_url=p.cuota_principal|whatsapp_cuota_url %}
+                            {% if wa_url %}
+                            <a href="{{ wa_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-success" title="WhatsApp">
+                                <i class="fab fa-whatsapp"></i>
+                            </a>
+                            {% endif %}
+                            {% endwith %}
+                            {% if user_role == 'admin' or user_role == 'vendedor' %}
+                            <a href="{% url 'bonanza_clientes:cliente_update' p.cliente.pk %}" class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-geo-alt"></i> Ubicar GPS
+                            </a>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Detalle completo de cuotas pendientes -->
+    <div class="card mb-4">
+        <div class="card-header">Detalle de Cuotas Pendientes en la Ruta</div>
+        <div class="card-body table-responsive">
+            {% if cuotas_pendientes %}
+            <table class="table table-sm table-bordered table-striped table-hover mb-0">
+                <thead class="table-dark">
+                    <tr>
+                        <th>Cliente</th>
+                        <th>Venta / Cuota</th>
+                        <th>Vencimiento</th>
+                        <th>Saldo</th>
+                        <th>Estado</th>
+                        <th class="no-print">Acción</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for cuota in cuotas_pendientes %}
+                    <tr>
+                        <td><a href="{% url 'bonanza_clientes:cliente_detail' cuota.cliente.pk %}">{{ cuota.cliente }}</a></td>
+                        <td>{% if cuota.venta %}Venta #{{ cuota.venta.id }} · {% endif %}Cuota #{{ cuota.numero_cuota }}</td>
+                        <td>{{ cuota.fecha_vencimiento|date:"d/m/Y" }}</td>
+                        <td class="fw-bold text-danger">${{ cuota.saldo_pendiente|floatformat:2 }}</td>
+                        <td>
+                            {% if cuota.esta_vencida %}
+                                <span class="badge bg-danger">Vencida</span>
+                            {% else %}
+                                <span class="badge bg-warning text-dark">Pendiente</span>
+                            {% endif %}
+                        </td>
+                        <td class="no-print">
+                            <a href="{% url 'bonanza_cobros:pago_create' %}?cuota={{ cuota.id }}&next={{ request.path|urlencode }}"
+                               class="btn btn-sm btn-success">
+                                <i class="bi bi-cash-coin"></i> Cobrar
+                            </a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <p class="text-success mb-0"><i class="bi bi-check-circle me-1"></i> No hay cuotas pendientes en esta ruta.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Pagos registrados en la fecha de la ruta -->
+    <div class="card">
+        <div class="card-header">Pagos Recaudados el {{ ruta.fecha_programada|date:"d/m/Y" }}</div>
+        <div class="card-body table-responsive">
+            {% if pagos_jornada %}
+            <table class="table table-sm table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>Hora</th>
+                        <th>Cliente</th>
+                        <th>Cuota</th>
+                        <th>Método</th>
+                        <th>Monto</th>
+                        <th class="no-print">Recibo</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for pago in pagos_jornada %}
+                    <tr>
+                        <td>{{ pago.fecha_pago|date:"H:i" }}</td>
+                        <td>{{ pago.cuota.cliente }}</td>
+                        <td>#{{ pago.cuota.numero_cuota }}</td>
+                        <td>{{ pago.get_metodo_pago_display }}</td>
+                        <td class="text-success fw-semibold">${{ pago.monto_pagado|floatformat:2 }}</td>
+                        <td class="no-print">
+                            <a href="{% url 'bonanza_cobros:pago_recibo' pago.id %}" class="btn btn-sm btn-outline-secondary">
+                                <i class="bi bi-printer"></i>
+                            </a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <p class="text-muted mb-0">Aún no se registran pagos para esta jornada.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Visitas y novedades registradas en la jornada -->
+    <div class="card mt-4">
+        <div class="card-header">Visitas sin Pago / Promesas Registradas el {{ ruta.fecha_programada|date:"d/m/Y" }}</div>
+        <div class="card-body table-responsive">
+            {% if visitas_jornada %}
+            <table class="table table-sm table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>Hora</th>
+                        <th>Cliente</th>
+                        <th>Resultado</th>
+                        <th>Fecha Promesa</th>
+                        <th>Observaciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for v in visitas_jornada %}
+                    <tr>
+                        <td>{{ v.fecha_visita|date:"H:i" }}</td>
+                        <td><a href="{% url 'bonanza_clientes:cliente_detail' v.cliente.pk %}">{{ v.cliente }}</a></td>
+                        <td><span class="badge bg-info text-dark">{{ v.get_resultado_display }}</span></td>
+                        <td>{{ v.fecha_promesa|date:"d/m/Y"|default:"-" }}</td>
+                        <td>{{ v.observaciones|default:"-" }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <p class="text-muted mb-0">No se registraron novedades sin pago en esta jornada.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<script id="paradas_data" type="application/json">{{ paradas_json|safe }}</script>
+<script id="origin_data" type="application/json">{{ origin_json|safe }}</script>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    // Botón para re-optimizar tomando la ubicación GPS actual del cobrador
+    const btnGps = document.getElementById('btnOptimizarGps');
+    if (btnGps) {
+        btnGps.addEventListener('click', function () {
+            if (!navigator.geolocation) {
+                showAppMessage('Tu navegador no soporta geolocalización.', 'error');
+                return;
+            }
+            btnGps.disabled = true;
+            btnGps.innerHTML = '<i class="bi bi-hourglass-split"></i> Obteniendo GPS...';
+            navigator.geolocation.getCurrentPosition(
+                function (pos) {
+                    const url = new URL(window.location.href);
+                    url.searchParams.set('origin_lat', pos.coords.latitude.toFixed(7));
+                    url.searchParams.set('origin_lon', pos.coords.longitude.toFixed(7));
+                    window.location.href = url.toString();
+                },
+                function () {
+                    btnGps.disabled = false;
+                    btnGps.innerHTML = '<i class="bi bi-crosshair"></i> Optimizar desde mi GPS';
+                    showAppMessage('No se pudo obtener tu ubicación GPS. Verifica los permisos del navegador.', 'error');
+                },
+                { enableHighAccuracy: true, timeout: 8000 }
+            );
+        });
+    }
+
+    const mapContainer = document.getElementById('mapRutaCobro');
+    if (!mapContainer) return;
+
+    const paradas = JSON.parse(document.getElementById('paradas_data').textContent || '[]');
+    const origin = JSON.parse(document.getElementById('origin_data').textContent || 'null');
+    if (!paradas.length) return;
+
+    const osmLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        referrerPolicy: 'origin',
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    });
+    const esriCalles = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 19,
+        attribution: 'Tiles &copy; Esri'
+    });
+    const esriSatelite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 19,
+        attribution: 'Tiles &copy; Esri'
+    });
+
+    const map = L.map('mapRutaCobro', {
+        center: [paradas[0].lat, paradas[0].lon],
+        zoom: 13,
+        layers: [osmLayer]
+    });
+    L.control.layers({
+        'OpenStreetMap': osmLayer,
+        'Calles (Esri)': esriCalles,
+        'Satélite (Esri)': esriSatelite
+    }).addTo(map);
+
+    const latLngs = [];
+
+    if (origin && origin.lat !== null && origin.lon !== null) {
+        const iconInicio = L.divIcon({
+            className: '',
+            html: '<div class="route-marker route-marker-inicio"><i class="fas fa-play" style="font-size:10px;"></i></div>',
+            iconSize: [30, 30],
+            iconAnchor: [15, 15]
+        });
+        L.marker([origin.lat, origin.lon], { icon: iconInicio })
+            .addTo(map)
+            .bindPopup('<strong>Tu ubicación de inicio</strong>');
+        latLngs.push([origin.lat, origin.lon]);
+    }
+
+    paradas.forEach(function (p) {
+        const markerClass = p.tiene_vencida ? 'route-marker-vencida' : 'route-marker-pendiente';
+        const icon = L.divIcon({
+            className: '',
+            html: `<div class="route-marker ${markerClass}">${p.orden}</div>`,
+            iconSize: [30, 30],
+            iconAnchor: [15, 15]
+        });
+        L.marker([p.lat, p.lon], { icon: icon })
+            .addTo(map)
+            .bindPopup(`
+                <div>
+                    <strong>Parada #${p.orden}: ${p.cliente}</strong><br>
+                    <small>${p.direccion} · Tel: ${p.telefono}</small><br>
+                    <strong>Saldo:</strong> $${p.saldo_total.toLocaleString('es-CO', { minimumFractionDigits: 2 })}<br>
+                    <div class="mt-2 d-flex gap-1">
+                        <a href="${p.cobrar_url}" class="btn btn-sm btn-success text-white">Cobrar</a>
+                        <a href="${p.visita_url}" class="btn btn-sm btn-warning text-dark">Novedad</a>
+                        <a href="${p.cliente_url}" class="btn btn-sm btn-outline-primary">Cuenta</a>
+                    </div>
+                </div>
+            `);
+        latLngs.push([p.lat, p.lon]);
+    });
+
+    // Polilínea base inmediata (Haversine) como respaldo
+    const fallbackLine = L.polyline(latLngs, {
+        color: '#0d6efd',
+        weight: 4,
+        opacity: 0.65,
+        dashArray: '6, 8'
+    }).addTo(map);
+    map.fitBounds(fallbackLine.getBounds(), { padding: [35, 35] });
+
+    // Intentar trazar recorrido real por calles con OSRM (gratuito, basado en OSM)
+    if (latLngs.length >= 2) {
+        const coordsStr = latLngs.map(pt => `${pt[1]},${pt[0]}`).join(';');
+        const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${coordsStr}?overview=full&geometries=geojson`;
+        fetch(osrmUrl)
+            .then(res => res.ok ? res.json() : Promise.reject())
+            .then(data => {
+                if (data.code === 'Ok' && data.routes && data.routes.length > 0) {
+                    const route = data.routes[0];
+                    map.removeLayer(fallbackLine);
+                    const roadLayer = L.geoJSON(route.geometry, {
+                        style: { color: '#0d6efd', weight: 5, opacity: 0.85 }
+                    }).addTo(map);
+                    map.fitBounds(roadLayer.getBounds(), { padding: [35, 35] });
+
+                    const km = (route.distance / 1000).toFixed(2);
+                    const mins = Math.max(1, Math.round(route.duration / 60));
+                    const distEl = document.getElementById('distanciaRutaTexto');
+                    const timeEl = document.getElementById('tiempoRutaTexto');
+                    if (distEl) distEl.textContent = `${km} km`;
+                    if (timeEl) timeEl.textContent = `Ruta por calles · ~${mins} min en vehículo`;
+                }
+            })
+            .catch(() => {
+                // Conserva la polilínea directa si OSRM no responde o no hay internet
+            });
+    }
+});
+</script>
+{% endblock %}

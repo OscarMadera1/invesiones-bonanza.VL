@@ -7,6 +7,7 @@ from .views import (
     VentaDetailView,
     MapaVentasView,
     stock_disponible,
+    cliente_estado_cartera,
 )
 
 app_name = 'ventas'
@@ -19,5 +20,6 @@ urlpatterns = [
     path('detalle/<int:pk>/', VentaDetailView.as_view(), name='venta_detalle'),
     path('mapa/', MapaVentasView.as_view(), name='mapa_ventas'),
     path('api/stock-disponible/', stock_disponible, name='stock_disponible'),
+    path('api/cliente-estado/', cliente_estado_cartera, name='cliente_estado_cartera'),
 
 ]

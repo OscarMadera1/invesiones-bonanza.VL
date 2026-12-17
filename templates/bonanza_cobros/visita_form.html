@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+{% load crispy_forms_tags %}
+
+{% block title %}Registrar Novedad de Visita{% endblock %}
+
+{% block content %}
+<div class="container mt-4" style="max-width: 720px;">
+    <h2 class="mb-3"><i class="fas fa-clipboard-list me-2"></i>Registrar Novedad / Promesa de Pago</h2>
+    <div class="card p-4 shadow-sm">
+        <form method="post">
+            {% csrf_token %}
+            {% if next_url %}
+            <input type="hidden" name="next" value="{{ next_url }}">
+            {% endif %}
+            {{ form|crispy }}
+            <div class="mt-3">
+                <button type="submit" class="btn btn-primary">Guardar Visita</button>
+                <a href="{{ next_url|default:'/cobros/visitas/' }}" class="btn btn-secondary">Cancelar</a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const latInput = document.getElementById('id_latitud');
+    const lonInput = document.getElementById('id_longitud');
+    if (navigator.geolocation && latInput && lonInput && !latInput.value && !lonInput.value) {
+        navigator.geolocation.getCurrentPosition(
+            function (pos) {
+                latInput.value = pos.coords.latitude.toFixed(7);
+                lonInput.value = pos.coords.longitude.toFixed(7);
+            },
+            function () {}
+        );
+    }
+});
+</script>
+{% endblock %}

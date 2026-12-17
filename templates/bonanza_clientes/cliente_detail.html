@@ -1,0 +1,237 @@
+{% extends 'base.html' %}
+{% load cobros_extras %}
+
+{% block title %}Estado de Cuenta - {{ cliente }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <div>
+            <h2 class="mb-0"><i class="bi bi-wallet2 me-2"></i>{{ cliente }}</h2>
+            <small class="text-muted">ID: {{ cliente.identificacion }} · Tel: {{ cliente.telefono }} · {{ cliente.direccion }}</small>
+        </div>
+        <div>
+            {% if cuotas_vencidas_count > 0 %}
+                <span class="badge bg-danger fs-6 me-2">En mora ({{ cuotas_vencidas_count }} vencida{{ cuotas_vencidas_count|pluralize:"s" }})</span>
+            {% else %}
+                <span class="badge bg-success fs-6 me-2">Al día</span>
+            {% endif %}
+            <a href="{% url 'bonanza_clientes:cliente_update' cliente.pk %}" class="btn btn-outline-primary btn-sm">Editar Cliente</a>
+            <a href="{% url 'bonanza_clientes:cliente_list' %}" class="btn btn-secondary btn-sm">Volver</a>
+        </div>
+    </div>
+
+    <!-- KPIs de cuenta -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-3">
+            <div class="card">
+                <div class="card-body">
+                    <div class="text-muted small text-uppercase">Total Comprado</div>
+                    <div class="fs-4 fw-bold">${{ total_comprado|floatformat:2 }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card">
+                <div class="card-body">
+                    <div class="text-muted small text-uppercase">Total Abonado</div>
+                    <div class="fs-4 fw-bold text-success">${{ total_abonado|floatformat:2 }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card">
+                <div class="card-body">
+                    <div class="text-muted small text-uppercase">Saldo Pendiente</div>
+                    <div class="fs-4 fw-bold {% if saldo_pendiente > 0 %}text-danger{% else %}text-success{% endif %}">
+                        ${{ saldo_pendiente|floatformat:2 }}
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card">
+                <div class="card-body">
+                    <div class="text-muted small text-uppercase">Codeudor / Zona</div>
+                    <div class="fw-semibold">{{ cliente.codeudor }}</div>
+                    <small class="text-muted">{{ cliente.zona|default:"-" }} · {{ cliente.municipio|default:"-" }}</small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Cuotas del cliente -->
+    <div class="card mb-4">
+        <div class="card-header">Cuotas del Cliente</div>
+        <div class="card-body table-responsive">
+            {% if cuotas %}
+            <table class="table table-sm table-striped table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>Venta</th>
+                        <th>N°</th>
+                        <th>Vencimiento</th>
+                        <th>Monto</th>
+                        <th>Pagado</th>
+                        <th>Saldo</th>
+                        <th>Estado</th>
+                        <th>Acción</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for cuota in cuotas %}
+                    <tr>
+                        <td>
+                            {% if cuota.venta %}
+                                <a href="{% url 'ventas:venta_detalle' cuota.venta.pk %}">Venta #{{ cuota.venta.id }}</a>
+                            {% else %}
+                                Manual
+                            {% endif %}
+                        </td>
+                        <td>{{ cuota.numero_cuota }}</td>
+                        <td>{{ cuota.fecha_vencimiento|date:"d/m/Y" }}</td>
+                        <td>${{ cuota.monto|floatformat:2 }}</td>
+                        <td>${{ cuota.total_pagado|floatformat:2 }}</td>
+                        <td class="{% if cuota.saldo_pendiente > 0 %}text-danger fw-semibold{% else %}text-success{% endif %}">
+                            ${{ cuota.saldo_pendiente|floatformat:2 }}
+                        </td>
+                        <td>
+                            {% if cuota.pagado %}
+                                <span class="badge bg-success">Pagado</span>
+                            {% elif cuota.esta_vencida %}
+                                <span class="badge bg-danger">Vencida</span>
+                            {% else %}
+                                <span class="badge bg-warning text-dark">Pendiente</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-nowrap">
+                            {% if not cuota.pagado %}
+                            <a href="{% url 'bonanza_cobros:pago_create' %}?cuota={{ cuota.id }}" class="btn btn-sm btn-success">
+                                <i class="bi bi-cash-coin"></i> Pagar
+                            </a>
+                            {% with wa_url=cuota|whatsapp_cuota_url %}
+                            {% if wa_url %}
+                            <a href="{{ wa_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-success" title="Recordatorio WhatsApp">
+                                <i class="fab fa-whatsapp"></i>
+                            </a>
+                            {% endif %}
+                            {% endwith %}
+                            {% else %}
+                            <span class="text-muted small">Saldada</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <p class="text-muted mb-0">Este cliente no tiene cuotas registradas.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Ventas e Historial de Pagos -->
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header">Historial de Ventas</div>
+                <div class="card-body table-responsive">
+                    {% if ventas %}
+                    <table class="table table-sm table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th>Venta</th>
+                                <th>Fecha</th>
+                                <th>Tipo</th>
+                                <th>Total</th>
+                                <th>Saldo</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for v in ventas %}
+                            <tr>
+                                <td><a href="{% url 'ventas:venta_detalle' v.pk %}">#{{ v.id }}</a></td>
+                                <td>{{ v.fecha_venta|date:"d/m/Y" }}</td>
+                                <td>{{ v.get_tipo_venta_display }}</td>
+                                <td>${{ v.total|floatformat:2 }}</td>
+                                <td>${{ v.saldo_pendiente|floatformat:2 }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% else %}
+                    <p class="text-muted mb-0">Sin ventas registradas.</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header">Últimos Pagos Realizados</div>
+                <div class="card-body table-responsive">
+                    {% if pagos %}
+                    <table class="table table-sm table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th>Fecha</th>
+                                <th>Cuota</th>
+                                <th>Método</th>
+                                <th>Monto</th>
+                                <th>Recibo</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for p in pagos %}
+                            <tr>
+                                <td>{{ p.fecha_pago|date:"d/m/Y H:i" }}</td>
+                                <td>#{{ p.cuota.numero_cuota }}</td>
+                                <td>{{ p.get_metodo_pago_display }}</td>
+                                <td class="text-success fw-semibold">${{ p.monto_pagado|floatformat:2 }}</td>
+                                <td>
+                                    <a href="{% url 'bonanza_cobros:pago_recibo' p.id %}" class="btn btn-sm btn-outline-secondary">
+                                        <i class="bi bi-printer"></i>
+                                    </a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% else %}
+                    <p class="text-muted mb-0">Sin pagos registrados.</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if visitas %}
+    <div class="card mt-4">
+        <div class="card-header">Historial de Visitas / Promesas de Pago</div>
+        <div class="card-body table-responsive">
+            <table class="table table-sm table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>Fecha</th>
+                        <th>Cobrador</th>
+                        <th>Resultado</th>
+                        <th>Fecha Promesa</th>
+                        <th>Observaciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for v in visitas %}
+                    <tr>
+                        <td>{{ v.fecha_visita|date:"d/m/Y H:i" }}</td>
+                        <td>{{ v.cobrador }}</td>
+                        <td><span class="badge bg-info text-dark">{{ v.get_resultado_display }}</span></td>
+                        <td>{{ v.fecha_promesa|date:"d/m/Y"|default:"-" }}</td>
+                        <td>{{ v.observaciones|default:"-" }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

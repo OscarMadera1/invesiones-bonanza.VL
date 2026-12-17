@@ -14,7 +14,10 @@
         <tr>
             <th>#</th>
             <th>Nombre</th>
+            <th>Categoría</th>
             <th>Descripción</th>
+            <th>Precio Base</th>
+            <th>Precio Venta</th>
             <th>Proveedor</th>
             <th>Acciones</th>
         </tr>
@@ -24,12 +27,15 @@
         <tr>
             <td>{{ forloop.counter }}</td>
             <td>{{ producto.nombre }}</td>
+            <td>{{ producto.categoria }}</td>
             <td>{{ producto.descripcion }}</td>
+            <td>${{ producto.precio|floatformat:2 }}</td>
+            <td>${{ producto.precio_venta|floatformat:2 }}</td>
             <td>{{ producto.proveedor }}</td>
             <td>
                 <a href="{% url 'inventario:editar_producto' producto.pk %}" title="Editar" class="btn btn-sm btn-primary"><i
                         class="bi bi-pencil-square"></i></a>
-                <a href="{% url 'inventario:eliminar_producto' producto.pk %}"  title="Eliminar Cliente" class="btn btn-sm btn-danger"><i
+                <a href="{% url 'inventario:eliminar_producto' producto.pk %}" title="Eliminar Producto" class="btn btn-sm btn-danger"><i
                         class="bi bi-trash"></i></a>
             </td>
         </tr>

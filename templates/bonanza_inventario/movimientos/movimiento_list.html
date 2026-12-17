@@ -1,0 +1,92 @@
+{% extends 'base.html' %}
+
+{% block title %}Movimientos de Inventario{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <h2><i class="fas fa-exchange-alt me-2"></i>Historial de Movimientos de Inventario</h2>
+        <a href="{% url 'inventario:registrar_movimiento' %}" class="btn btn-success">
+            <i class="bi bi-plus-circle"></i> Registrar Entrada / Ajuste / Traslado
+        </a>
+    </div>
+
+    <form method="get" class="row g-2 mb-3 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label">Bodega</label>
+            <select name="bodega" class="form-select">
+                <option value="">Todas las bodegas</option>
+                {% for b in bodegas %}
+                <option value="{{ b.id }}" {% if bodega_filtro == b.id|stringformat:"s" %}selected{% endif %}>{{ b }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label">Tipo de Movimiento</label>
+            <select name="tipo" class="form-select">
+                <option value="">Todos los tipos</option>
+                {% for key, label in tipos %}
+                <option value="{{ key }}" {% if tipo_filtro == key %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-4">
+            <button type="submit" class="btn btn-primary"><i class="bi bi-filter"></i> Filtrar</button>
+            <a href="{% url 'inventario:lista_movimientos' %}" class="btn btn-outline-secondary">Limpiar</a>
+        </div>
+    </form>
+
+    <div class="table-responsive">
+        <table class="table table-bordered table-striped table-hover datatable" id="movimientosTable">
+            <thead class="table-dark">
+                <tr>
+                    <th>Fecha</th>
+                    <th>Tipo</th>
+                    <th>Bodega</th>
+                    <th>Producto</th>
+                    <th>Cant.</th>
+                    <th>Stock Ant. → Nuevo</th>
+                    <th>Usuario</th>
+                    <th>Observación</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for mov in movimientos %}
+                <tr>
+                    <td>{{ mov.fecha|date:"d/m/Y H:i" }}</td>
+                    <td>
+                        <span class="badge {% if mov.tipo == 'entrada' or mov.tipo == 'traslado_entrada' or mov.tipo == 'devolucion_venta' %}bg-success{% elif mov.tipo == 'ajuste' %}bg-warning text-dark{% else %}bg-danger{% endif %}">
+                            {{ mov.get_tipo_display }}
+                        </span>
+                    </td>
+                    <td>{{ mov.bodega.nombre }}</td>
+                    <td>{{ mov.producto.nombre }}</td>
+                    <td class="fw-bold">{{ mov.cantidad }}</td>
+                    <td>{{ mov.stock_anterior }} &rarr; <strong>{{ mov.stock_nuevo }}</strong></td>
+                    <td>{{ mov.usuario.username|default:"Sistema" }}</td>
+                    <td>
+                        {% if mov.venta %}
+                            <a href="{% url 'ventas:venta_detalle' mov.venta.pk %}">Venta #{{ mov.venta.id }}</a> ·
+                        {% endif %}
+                        {{ mov.observacion|default:"-" }}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    $(document).ready(function () {
+        $('#movimientosTable').DataTable({
+            order: [],
+            language: {
+                url: 'https://cdn.datatables.net/plug-ins/1.13.6/i18n/es-ES.json'
+            }
+        });
+    });
+</script>
+{% endblock %}

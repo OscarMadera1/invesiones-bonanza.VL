@@ -1,17 +1,117 @@
 {% extends 'base.html' %}
 
-{% block title %}Formulario Cliente{% endblock %}
+{% block title %}{% if form.instance.pk %}Editar Cliente{% else %}Nuevo Cliente{% endif %}{% endblock %}
 
 {% block content %}
 <div class="container mt-4">
     <h2><i class="bi bi-person-lines-fill"></i> {% if form.instance.pk %}Editar Cliente{% else %}Nuevo Cliente{% endif %}</h2>
     <form method="post" class="card p-4 shadow-sm mt-3">
         {% csrf_token %}
-        {{ form.as_p }}
+        {% if form.non_field_errors %}
+        <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+        {% endif %}
+
+        <div class="row g-3">
+            <div class="col-md-4">{{ form.identificacion.label_tag }} {{ form.identificacion }} {{ form.identificacion.errors }}</div>
+            <div class="col-md-4">{{ form.nombre.label_tag }} {{ form.nombre }} {{ form.nombre.errors }}</div>
+            <div class="col-md-4">{{ form.apellido.label_tag }} {{ form.apellido }} {{ form.apellido.errors }}</div>
+            <div class="col-md-4">{{ form.telefono.label_tag }} {{ form.telefono }} {{ form.telefono.errors }}</div>
+            <div class="col-md-4">{{ form.codeudor.label_tag }} {{ form.codeudor }} {{ form.codeudor.errors }}</div>
+            <div class="col-md-4">{{ form.direccion.label_tag }} {{ form.direccion }} {{ form.direccion.errors }}</div>
+            <div class="col-md-6">{{ form.zona.label_tag }} {{ form.zona }} {{ form.zona.errors }}</div>
+            <div class="col-md-6">{{ form.municipio.label_tag }} {{ form.municipio }} {{ form.municipio.errors }}</div>
+        </div>
+
+        <hr class="my-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
+            <h5 class="mb-0"><i class="bi bi-geo-alt-fill text-primary"></i> Ubicación GPS del Cliente (Opcional)</h5>
+            <button type="button" id="btnMiGpsCliente" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-crosshair"></i> Usar mi ubicación GPS
+            </button>
+        </div>
+        <p class="text-muted small mb-2">Haz clic en el mapa o arrastra el marcador para fijar la dirección exacta del cliente.</p>
+
+        <div class="row g-3 mb-3">
+            <div class="col-md-6">{{ form.latitud.label_tag }} {{ form.latitud }} {{ form.latitud.errors }}</div>
+            <div class="col-md-6">{{ form.longitud.label_tag }} {{ form.longitud }} {{ form.longitud.errors }}</div>
+        </div>
+
+        <div id="mapPickerCliente" style="height: 300px; border-radius: 8px;" class="mb-3"></div>
+
         <div class="d-flex justify-content-end">
             <a href="{% url 'bonanza_clientes:cliente_list' %}" class="btn btn-secondary me-2">Cancelar</a>
             <button type="submit" class="btn btn-primary">Guardar</button>
         </div>
     </form>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const latInput = document.getElementById('id_latitud');
+    const lonInput = document.getElementById('id_longitud');
+    const btnGps = document.getElementById('btnMiGpsCliente');
+
+    const initialLat = parseFloat(latInput.value);
+    const initialLon = parseFloat(lonInput.value);
+    const hasInitial = !isNaN(initialLat) && !isNaN(initialLon);
+
+    const center = hasInitial ? [initialLat, initialLon] : [8.747984, -75.881428];
+    const zoom = hasInitial ? 15 : 8;
+
+    const map = L.map('mapPickerCliente').setView(center, zoom);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        referrerPolicy: 'origin',
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(map);
+
+    let marker = null;
+
+    function colocarMarcador(lat, lon, centrar = false) {
+        latInput.value = Number(lat).toFixed(7);
+        lonInput.value = Number(lon).toFixed(7);
+        if (marker) {
+            marker.setLatLng([lat, lon]);
+        } else {
+            marker = L.marker([lat, lon], { draggable: true }).addTo(map);
+            marker.on('dragend', function (ev) {
+                const pos = ev.target.getLatLng();
+                latInput.value = pos.lat.toFixed(7);
+                lonInput.value = pos.lng.toFixed(7);
+            });
+        }
+        if (centrar) {
+            map.setView([lat, lon], 16);
+        }
+    }
+
+    if (hasInitial) {
+        colocarMarcador(initialLat, initialLon, false);
+    }
+
+    map.on('click', function (e) {
+        colocarMarcador(e.latlng.lat, e.latlng.lng, false);
+    });
+
+    if (btnGps) {
+        btnGps.addEventListener('click', function () {
+            if (!navigator.geolocation) {
+                showAppMessage('Tu navegador no soporta geolocalización.', 'error');
+                return;
+            }
+            navigator.geolocation.getCurrentPosition(
+                function (pos) {
+                    colocarMarcador(pos.coords.latitude, pos.coords.longitude, true);
+                },
+                function () {
+                    showAppMessage('No se pudo obtener el GPS. Puedes fijar el punto haciendo clic en el mapa.', 'error');
+                },
+                { enableHighAccuracy: true, timeout: 8000 }
+            );
+        });
+    }
+});
+</script>
 {% endblock %}

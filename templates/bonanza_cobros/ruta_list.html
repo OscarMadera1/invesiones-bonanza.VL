@@ -1,33 +1,42 @@
 {% extends 'base.html' %}
 {% load static %}
 
+{% block title %}Rutas de Cobro{% endblock %}
+
 {% block content %}
 <div class="container mt-4">
-    <h2 class="mb-4">Rutas de Cobro</h2>
-    <a href="{% url 'bonanza_cobros:ruta_create' %}" class="btn btn-primary mb-3">Agregar Ruta</a>
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2><i class="fas fa-route me-2"></i>Rutas de Cobro</h2>
+        <a href="{% url 'bonanza_cobros:ruta_create' %}" class="btn btn-success"><i class="bi bi-plus-circle"></i> Agregar Ruta</a>
+    </div>
     <div class="table-responsive">
-        <table class="table table-striped table-bordered" id="rutaTable">
+        <table class="table table-striped table-bordered table-hover datatable" id="rutaTable">
             <thead class="table-dark">
                 <tr>
                     <th>ID</th>
                     <th>Nombre</th>
                     <th>Municipio</th>
-                    <th>Cobrador</th>
                     <th>Zona</th>
+                    <th>Cobrador</th>
+                    <th>Fecha Programada</th>
                     <th>Acciones</th>
                 </tr>
             </thead>
             <tbody>
-                {% for ruta in object_list %}
+                {% for ruta in rutas %}
                 <tr>
                     <td>{{ ruta.id }}</td>
                     <td>{{ ruta.nombre }}</td>
                     <td>{{ ruta.municipio.nombre }}</td>
-                    <td>{{ ruta.cobrador.nombre }}</td>
-                    <td>{{ ruta.zona.nombre }}</td>
-                    <td>
-                        <a href="{% url 'bonanza_cobros:ruta_update' ruta.id %}" class="btn btn-sm btn-warning">Editar</a>
-                        <a href="{% url 'bonanza_cobros:ruta_delete' ruta.id %}" class="btn btn-sm btn-danger">Eliminar</a>
+                    <td>{{ ruta.zona.nombre|default:"-" }}</td>
+                    <td>{{ ruta.cobrador }}</td>
+                    <td>{{ ruta.fecha_programada|date:"d/m/Y" }}</td>
+                    <td class="text-nowrap">
+                        <a href="{% url 'bonanza_cobros:ruta_hoja' ruta.id %}" class="btn btn-sm btn-info text-white" title="Hoja de Ruta"><i class="bi bi-clipboard-check"></i> Hoja</a>
+                        {% if user_role == 'admin' %}
+                        <a href="{% url 'bonanza_cobros:ruta_update' ruta.id %}" class="btn btn-sm btn-warning" title="Editar"><i class="bi bi-pencil-square"></i></a>
+                        <a href="{% url 'bonanza_cobros:ruta_delete' ruta.id %}" class="btn btn-sm btn-danger" title="Eliminar"><i class="bi bi-trash"></i></a>
+                        {% endif %}
                     </td>
                 </tr>
                 {% endfor %}
@@ -35,9 +44,16 @@
         </table>
     </div>
 </div>
+{% endblock %}
 
-<script src="{% static 'js/datatables.min.js' %}"></script>
+{% block extra_js %}
 <script>
-    new DataTable('#rutaTable');
+    $(document).ready(function () {
+        $('#rutaTable').DataTable({
+            language: {
+                url: 'https://cdn.datatables.net/plug-ins/1.13.6/i18n/es-ES.json'
+            }
+        });
+    });
 </script>
 {% endblock %}

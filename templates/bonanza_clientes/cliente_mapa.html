@@ -1,0 +1,110 @@
+{% extends 'base.html' %}
+
+{% block title %}Mapa de Clientes{% endblock %}
+
+{% block extra_css %}
+<style>
+.client-pin {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 2px solid #fff;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.4);
+}
+.pin-mora { background-color: #dc3545; }
+.pin-pendiente { background-color: #f39c12; }
+.pin-al_dia { background-color: #198754; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <h2><i class="fas fa-map-pin me-2"></i>Mapa de Clientes</h2>
+        <div class="d-flex gap-2 align-items-center">
+            <form method="get" class="d-flex gap-2">
+                <select name="zona" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">Todas las zonas</option>
+                    {% for z in zonas %}
+                    <option value="{{ z.id }}" {% if zona_filtro == z.id|stringformat:"s" %}selected{% endif %}>{{ z.nombre }}</option>
+                    {% endfor %}
+                </select>
+            </form>
+            <a href="{% url 'bonanza_clientes:cliente_list' %}" class="btn btn-secondary btn-sm">Volver a Lista</a>
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-3 mb-3 align-items-center">
+        <span><strong>{{ clientes_con_gps }}</strong> clientes en el mapa</span>
+        <span class="text-muted">· {{ clientes_sin_gps }} sin coordenadas GPS</span>
+        <span class="ms-auto">
+            <span class="badge bg-danger me-1">En mora</span>
+            <span class="badge bg-warning text-dark me-1">Saldo pendiente</span>
+            <span class="badge bg-success">Al día / Sin deuda</span>
+        </span>
+    </div>
+
+    <div id="mapClientes" style="height: 520px; border-radius: 10px;" class="shadow-sm"></div>
+</div>
+
+<script id="clientes_mapa_data" type="application/json">{{ clientes_json|safe }}</script>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const clientes = JSON.parse(document.getElementById('clientes_mapa_data').textContent || '[]');
+
+    const osmLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        referrerPolicy: 'origin',
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    });
+    const esriCalles = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 19,
+        attribution: 'Tiles &copy; Esri'
+    });
+    const esriSatelite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 19,
+        attribution: 'Tiles &copy; Esri'
+    });
+
+    const map = L.map('mapClientes', {
+        center: [8.747984, -75.881428],
+        zoom: 7,
+        layers: [osmLayer]
+    });
+    L.control.layers({
+        'OpenStreetMap': osmLayer,
+        'Calles (Esri)': esriCalles,
+        'Satélite (Esri)': esriSatelite
+    }).addTo(map);
+
+    const bounds = [];
+    clientes.forEach(function (c) {
+        const icon = L.divIcon({
+            className: '',
+            html: `<div class="client-pin pin-${c.estado}"></div>`,
+            iconSize: [18, 18],
+            iconAnchor: [9, 9]
+        });
+        L.marker([c.lat, c.lon], { icon: icon })
+            .addTo(map)
+            .bindPopup(`
+                <strong>${c.nombre}</strong><br>
+                <small>${c.direccion} · Tel: ${c.telefono}</small><br>
+                <small>Zona: ${c.zona}</small><br>
+                <strong>Saldo pendiente:</strong> $${c.saldo.toLocaleString('es-CO', { minimumFractionDigits: 2 })}<br>
+                <a href="${c.detalle_url}" class="btn btn-sm btn-primary text-white mt-2">Ver estado de cuenta</a>
+            `);
+        bounds.push([c.lat, c.lon]);
+    });
+
+    if (bounds.length === 1) {
+        map.setView(bounds[0], 15);
+    } else if (bounds.length > 1) {
+        map.fitBounds(bounds, { padding: [30, 30] });
+    }
+});
+</script>
+{% endblock %}

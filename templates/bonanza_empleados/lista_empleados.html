@@ -36,10 +36,6 @@
                         <a href="{% url 'empleados:eliminar_empleado' empleado.id %}" title="Eliminar" class="btn btn-sm btn-danger"><i class="bi bi-trash"></i></a>
                     </td>
                 </tr>
-                {% empty %}
-                <tr>
-                    <td colspan="8" class="text-center">No hay empleados registrados.</td>
-                </tr>
                 {% endfor %}
             </tbody>
         </table>

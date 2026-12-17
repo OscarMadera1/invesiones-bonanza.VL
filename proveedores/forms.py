@@ -7,9 +7,8 @@ class ProveedorForm(forms.ModelForm):
         model = Proveedor
         fields = ['codigo', 'nombre', 'direccion', 'telefono']
         widgets = {
-            'codigo': forms.NumberInput(attrs={'class':'form-control'}),
+            'codigo': forms.TextInput(attrs={'class': 'form-control'}),
             'nombre': forms.TextInput(attrs={'class': 'form-control'}),
             'direccion': forms.TextInput(attrs={'class': 'form-control'}),
-            'telefono': forms.NumberInput(attrs={'class':'form-control'})
-
+            'telefono': forms.TextInput(attrs={'class': 'form-control'}),
         }

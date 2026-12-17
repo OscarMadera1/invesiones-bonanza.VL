@@ -1,37 +1,81 @@
 {% extends 'base.html' %}
-{% load static %}
+{% load static cobros_extras %}
+
+{% block title %}Cuotas{% endblock %}
 
 {% block content %}
-<div class="container mt-4">
-    <h2 class="mb-4">Cuotas Registradas</h2>
-    <a href="{% url 'bonanza_cobros:cuota_create' %}" class="btn btn-primary mb-3">Registrar Cuota</a>
+<div class="container-fluid mt-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <h2><i class="fas fa-cash-register me-2"></i>Cuotas y Cartera</h2>
+        <a href="{% url 'bonanza_cobros:cuota_create' %}" class="btn btn-success"><i class="bi bi-plus-circle"></i> Registrar Cuota Manual</a>
+    </div>
+
+    <div class="btn-group mb-3" role="group" aria-label="Filtrar cuotas">
+        <a href="{% url 'bonanza_cobros:cuota_list' %}" class="btn btn-outline-primary {% if estado_filtro == 'todas' %}active{% endif %}">Todas</a>
+        <a href="{% url 'bonanza_cobros:cuota_list' %}?estado=pendientes" class="btn btn-outline-warning {% if estado_filtro == 'pendientes' %}active{% endif %}">Pendientes</a>
+        <a href="{% url 'bonanza_cobros:cuota_list' %}?estado=vencidas" class="btn btn-outline-danger {% if estado_filtro == 'vencidas' %}active{% endif %}">Vencidas</a>
+        <a href="{% url 'bonanza_cobros:cuota_list' %}?estado=pagadas" class="btn btn-outline-success {% if estado_filtro == 'pagadas' %}active{% endif %}">Pagadas</a>
+    </div>
+
     <div class="table-responsive">
-        <table class="table table-bordered table-striped" id="cuotaTable">
+        <table class="table table-bordered table-striped table-hover datatable" id="cuotaTable">
             <thead class="table-dark">
                 <tr>
                     <th>ID</th>
+                    <th>Venta</th>
+                    <th>N° Cuota</th>
                     <th>Cliente</th>
-                    <th>Valor</th>
-                    <th>Fecha Pago</th>
+                    <th>Monto</th>
+                    <th>Pagado</th>
+                    <th>Saldo</th>
+                    <th>Vencimiento</th>
                     <th>Estado</th>
                     <th>Acciones</th>
                 </tr>
             </thead>
             <tbody>
-                {% for cuota in object_list %}
+                {% for cuota in cuotas %}
                 <tr>
                     <td>{{ cuota.id }}</td>
-                    <td>{{ cuota.cliente.nombre }}</td>
-                    <td>${{ cuota.valor|floatformat:0 }}</td>
-                    <td>{{ cuota.fecha_pago|date:"d/m/Y" }}</td>
                     <td>
-                        <span class="badge {% if cuota.estado == 'Pagado' %}bg-success{% else %}bg-danger{% endif %}">
-                            {{ cuota.estado }}
-                        </span>
+                        {% if cuota.venta %}
+                            <a href="{% url 'ventas:venta_detalle' cuota.venta.pk %}">Venta #{{ cuota.venta.id }}</a>
+                        {% else %}
+                            <span class="text-muted">Manual</span>
+                        {% endif %}
                     </td>
+                    <td>{{ cuota.numero_cuota }}</td>
+                    <td><a href="{% url 'bonanza_clientes:cliente_detail' cuota.cliente.pk %}">{{ cuota.cliente }}</a></td>
+                    <td>${{ cuota.monto|floatformat:2 }}</td>
+                    <td>${{ cuota.total_pagado|floatformat:2 }}</td>
+                    <td class="{% if cuota.saldo_pendiente > 0 %}text-danger fw-semibold{% else %}text-success{% endif %}">
+                        ${{ cuota.saldo_pendiente|floatformat:2 }}
+                    </td>
+                    <td>{{ cuota.fecha_vencimiento|date:"d/m/Y" }}</td>
                     <td>
-                        <a href="{% url 'bonanza_cobros:cuota_update' cuota.id %}" class="btn btn-sm btn-warning">Editar</a>
-                        <a href="{% url 'bonanza_cobros:cuota_delete' cuota.id %}" class="btn btn-sm btn-danger">Eliminar</a>
+                        {% if cuota.pagado %}
+                            <span class="badge bg-success">Pagado</span>
+                        {% elif cuota.esta_vencida %}
+                            <span class="badge bg-danger">Vencida</span>
+                        {% else %}
+                            <span class="badge bg-warning text-dark">Pendiente</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-nowrap">
+                        {% if not cuota.pagado %}
+                        <a href="{% url 'bonanza_cobros:pago_create' %}?cuota={{ cuota.id }}" class="btn btn-sm btn-success" title="Registrar Pago">
+                            <i class="bi bi-cash-coin"></i>
+                        </a>
+                        {% with wa_url=cuota|whatsapp_cuota_url %}
+                        {% if wa_url %}
+                        <a href="{{ wa_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-success" title="Recordatorio WhatsApp">
+                            <i class="fab fa-whatsapp"></i>
+                        </a>
+                        {% endif %}
+                        {% endwith %}
+                        {% endif %}
+                        <a href="{% url 'bonanza_cobros:cuota_update' cuota.id %}" class="btn btn-sm btn-warning" title="Editar"><i class="bi bi-pencil-square"></i></a>
+                        <a href="{% url 'bonanza_cobros:cuota_delete' cuota.id %}" class="btn btn-sm btn-danger" title="Eliminar"><i class="bi bi-trash"></i></a>
                     </td>
                 </tr>
                 {% endfor %}
@@ -39,9 +83,16 @@
         </table>
     </div>
 </div>
+{% endblock %}
 
-<script src="{% static 'js/datatables.min.js' %}"></script>
+{% block extra_js %}
 <script>
-    new DataTable('#cuotaTable');
+    $(document).ready(function () {
+        $('#cuotaTable').DataTable({
+            language: {
+                url: 'https://cdn.datatables.net/plug-ins/1.13.6/i18n/es-ES.json'
+            }
+        });
+    });
 </script>
 {% endblock %}

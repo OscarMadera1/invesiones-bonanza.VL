@@ -18,7 +18,6 @@
                 <tr>
                     <th>ID</th>
                     <th>Nombre</th>
-                    <th>Descripción</th>
                     <th>Acciones</th>
                 </tr>
             </thead>
@@ -27,7 +26,6 @@
                 <tr>
                     <td>{{ categoria.id }}</td>
                     <td>{{ categoria.nombre }}</td>
-                    <td>{{ categoria.descripcion }}</td>
                     <td>
                         <a href="{% url 'inventario:editar_categoria' categoria.id %}" title="Editar" class="btn btn-sm btn-primary">
                             <i class="bi bi-pencil-square"></i>
@@ -36,10 +34,6 @@
                             <i class="bi bi-trash"></i>
                         </a>
                     </td>
-                </tr>
-                {% empty %}
-                <tr>
-                    <td colspan="4" class="text-center">No hay categorías registradas.</td>
                 </tr>
                 {% endfor %}
             </tbody>

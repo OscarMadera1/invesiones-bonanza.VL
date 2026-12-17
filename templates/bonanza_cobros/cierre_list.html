@@ -1,0 +1,92 @@
+{% extends 'base.html' %}
+
+{% block title %}Cierres de Caja{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <h2><i class="fas fa-calculator me-2"></i>Cierres de Caja Diarios</h2>
+        <a href="{% url 'bonanza_cobros:cierre_create' %}" class="btn btn-success">
+            <i class="bi bi-plus-circle"></i> Registrar Cierre de Caja
+        </a>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-bordered table-striped table-hover datatable" id="cierreTable">
+            <thead class="table-dark">
+                <tr>
+                    <th>Fecha</th>
+                    <th>Cobrador</th>
+                    <th>Efectivo</th>
+                    <th>Digital</th>
+                    <th>Gastos Ruta</th>
+                    <th>Esperado</th>
+                    <th>Entregado</th>
+                    <th>Diferencia</th>
+                    <th>Estado</th>
+                    {% if user_role == 'admin' %}<th>Revisión</th>{% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for cierre in cierres %}
+                <tr>
+                    <td>{{ cierre.fecha|date:"d/m/Y" }}</td>
+                    <td>{{ cierre.cobrador }}</td>
+                    <td>${{ cierre.total_efectivo|floatformat:2 }}</td>
+                    <td>${{ cierre.total_digital|floatformat:2 }}</td>
+                    <td>${{ cierre.gastos_ruta|floatformat:2 }}</td>
+                    <td class="fw-semibold">${{ cierre.efectivo_esperado|floatformat:2 }}</td>
+                    <td class="fw-bold">${{ cierre.efectivo_entregado|floatformat:2 }}</td>
+                    <td class="fw-bold {% if cierre.diferencia < 0 %}text-danger{% elif cierre.diferencia > 0 %}text-primary{% else %}text-success{% endif %}">
+                        ${{ cierre.diferencia|floatformat:2 }}
+                    </td>
+                    <td>
+                        <span class="badge {% if cierre.estado == 'aprobado' %}bg-success{% elif cierre.estado == 'observado' %}bg-danger{% else %}bg-warning text-dark{% endif %}">
+                            {{ cierre.get_estado_display }}
+                        </span>
+                        {% if cierre.aprobado_por %}
+                        <br><small class="text-muted">{{ cierre.aprobado_por.username }}</small>
+                        {% endif %}
+                    </td>
+                    {% if user_role == 'admin' %}
+                    <td class="text-nowrap">
+                        {% if cierre.estado != 'aprobado' %}
+                        <form method="post" action="{% url 'bonanza_cobros:cierre_cambiar_estado' cierre.pk %}" class="d-inline">
+                            {% csrf_token %}
+                            <input type="hidden" name="estado" value="aprobado">
+                            <button type="submit" class="btn btn-sm btn-success" title="Aprobar cierre">
+                                <i class="bi bi-check-lg"></i> Aprobar
+                            </button>
+                        </form>
+                        {% endif %}
+                        {% if cierre.estado != 'observado' %}
+                        <form method="post" action="{% url 'bonanza_cobros:cierre_cambiar_estado' cierre.pk %}" class="d-inline">
+                            {% csrf_token %}
+                            <input type="hidden" name="estado" value="observado">
+                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Marcar con observación">
+                                <i class="bi bi-exclamation-circle"></i>
+                            </button>
+                        </form>
+                        {% endif %}
+                    </td>
+                    {% endif %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    $(document).ready(function () {
+        $('#cierreTable').DataTable({
+            order: [],
+            language: {
+                url: 'https://cdn.datatables.net/plug-ins/1.13.6/i18n/es-ES.json'
+            }
+        });
+    });
+</script>
+{% endblock %}

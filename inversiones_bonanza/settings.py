@@ -20,12 +20,17 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-yit1eh!cef2h(spskll9gh86xc)!&prr3g!)nl5)@d6llusyqf'
+SECRET_KEY = os.environ.get(
+    'DJANGO_SECRET_KEY',
+    'django-insecure-yit1eh!cef2h(spskll9gh86xc)!&prr3g!)nl5)@d6llusyqf',
+)
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.environ.get('DJANGO_DEBUG', 'True').lower() in ('true', '1', 'yes')
 
-ALLOWED_HOSTS = []#'df0e5df194a7.ngrok-free.app'
+ALLOWED_HOSTS = [
+    h.strip() for h in os.environ.get('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',') if h.strip()
+]
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -36,18 +41,15 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
 
     # apps propias
-    'api',
     'clientes',
     'cobros',
     'empleados',
     'inventario',
     'inversiones_bonanza',
-    'pagos',
-    'productos',
-    'usuarios',
-    'zonas',
-    'ventas',
     'proveedores',
+    'usuarios',
+    'ventas',
+    'zonas',
 
     # librerias externas
     'crispy_forms',
@@ -67,10 +69,6 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
-    'django.contrib.messages.middleware.MessageMiddleware',
-    'django.contrib.sessions.middleware.SessionMiddleware',
-    'django.middleware.csrf.CsrfViewMiddleware',
-
 ]
 
 ROOT_URLCONF = 'inversiones_bonanza.urls'
@@ -85,6 +83,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'usuarios.context_processors.user_role',
             ],
         },
     },
@@ -140,7 +139,7 @@ STATICFILES_DIRS = [
     os.path.join(BASE_DIR, 'static'),
 ]
 
-# STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
@@ -150,14 +149,32 @@ CRISPY_ALLOWED_TEMPLATE_PACKS = "bootstrap5"
 CRISPY_TEMPLATE_PACK = "bootstrap5"
 
 # Configuraciones de alertas
-# SWEETIFY_SWEETALERT_LIBRARY = 'sweetalert2'
+SWEETIFY_SWEETALERT_LIBRARY = 'sweetalert2'
 MESSAGE_STORAGE = 'django.contrib.messages.storage.session.SessionStorage'
 
 CSRF_TRUSTED_ORIGINS = [
-    "https://*.ngrok-free.app",  # Para cualquier subdominio de ngrok-free.app
+    origin.strip()
+    for origin in os.environ.get('DJANGO_CSRF_TRUSTED_ORIGINS', 'https://*.ngrok-free.app').split(',')
+    if origin.strip()
 ]
 
+# Permitir envío de origen en peticiones cross-origin (necesario para tiles de mapas como OSM/Leaflet)
+SECURE_REFERRER_POLICY = 'strict-origin-when-cross-origin'
+
+# Seguridad adicional en producción (DEBUG=False)
+if not DEBUG:
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    X_FRAME_OPTIONS = 'DENY'
+
 # Configuración la URL de inicio de sesión y la página a redirigir tras autenticarse
-LOGIN_URL = '/account/login'
-LOGIN_REDIRECT_URL = '/clientes/'
-LOGOUT_REDIRECT_URL = '/account/login'
+LOGIN_URL = '/account/login/'
+LOGIN_REDIRECT_URL = '/'
+LOGOUT_REDIRECT_URL = '/account/login/'
+
+# Backend de correo para recuperación de contraseña en desarrollo
+EMAIL_BACKEND = os.environ.get(
+    'DJANGO_EMAIL_BACKEND',
+    'django.core.mail.backends.console.EmailBackend',
+)

@@ -1,26 +1,18 @@
-"""
-URL configuration for inversiones_bonanza project.
-
-The `urlpatterns` list routes URLs to views. For more information please see:
-    https://docs.djangoproject.com/en/5.2/topics/http/urls/
-Examples:
-Function views
-    1. Add an import:  from my_app import views
-    2. Add a URL to urlpatterns:  path('', views.home, name='home')
-Class-based views
-    1. Add an import:  from other_app.views import Home
-    2. Add a URL to urlpatterns:  path('', Home.as_view(), name='home')
-Including another URLconf
-    1. Import the include() function: from django.urls import include, path
-    2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
-"""
 from django.contrib import admin
-from django.urls import path, include
-from . import views
+from django.urls import include, path
+
+from . import reports, views
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    path('', views.Home.as_view() ,name = 'home'),
+    path('', views.Home.as_view(), name='home'),
+    path('manifest.json', views.pwa_manifest, name='pwa_manifest'),
+    path('sw.js', views.pwa_service_worker, name='pwa_service_worker'),
+    path('reportes/', reports.reportes_panel, name='reportes_panel'),
+    path('reportes/exportar/ventas/', reports.exportar_ventas_csv, name='exportar_ventas_csv'),
+    path('reportes/exportar/cartera/', reports.exportar_cartera_csv, name='exportar_cartera_csv'),
+    path('reportes/exportar/comisiones/', reports.exportar_comisiones_csv, name='exportar_comisiones_csv'),
+    path('reportes/exportar/inventario/', reports.exportar_inventario_csv, name='exportar_inventario_csv'),
     path('account/', include('django.contrib.auth.urls')),
     path('clientes/', include('clientes.urls')),
     path('cobros/', include('cobros.urls')),
@@ -29,6 +21,4 @@ urlpatterns = [
     path('ventas/', include('ventas.urls')),
     path('proveedores/', include('proveedores.urls', namespace='proveedores')),
     path('zonas/', include('zonas.urls', namespace='zonas')),
-
 ]
-

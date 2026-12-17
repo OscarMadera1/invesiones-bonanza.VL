@@ -4,10 +4,16 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Inversiones Bonanza - Dashboard</title>
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <title>{% block title %}Dashboard{% endblock %} - Inversiones Bonanza</title>
 
-    <!-- Favicon -->
-    <link rel="icon" href="https://placehold.co/32x32/00BFFF/FFFFFF?text=IB" type="image/x-icon">
+    <!-- Favicon y PWA -->
+    <link rel="icon" href="{% static 'img/icon-bonanza.svg' %}" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="{% static 'img/icon-bonanza.svg' %}">
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#2c3e50">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Bonanza">
 
     <!-- Bootstrap 5.3 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
@@ -53,38 +59,97 @@
     </div>
     <ul class="nav sidebar-nav flex-column">
         <li class="nav-item">
-            <a class="nav-link active" href="#dashboard">
+            <a class="nav-link" href="{% url 'home' %}">
                 <i class="fas fa-tachometer-alt"></i> <span>Dashboard</span>
             </a>
         </li>
+        {% if user_role == 'admin' or user_role == 'vendedor' or user_role == 'cobrador' %}
         <li class="nav-item">
             <a class="nav-link" href="{% url 'bonanza_clientes:cliente_list' %}">
                 <i class="fas fa-users"></i> <span>Clientes</span>
             </a>
         </li>
         <li class="nav-item">
-            <a class="nav-link" href="{% url 'inventario:lista_productos' %}">
-                <i class="fas fa-box-open"></i> <span>Productos</span>
+            <a class="nav-link" href="{% url 'bonanza_clientes:cliente_mapa' %}">
+                <i class="fas fa-map-pin"></i> <span>Mapa de Clientes</span>
             </a>
         </li>
+        {% endif %}
+        {% if user_role == 'admin' or user_role == 'vendedor' %}
         <li class="nav-item">
             <a class="nav-link" href="{% url 'ventas:venta_list' %}">
                 <i class="fas fa-shopping-cart"></i> <span>Ventas</span>
             </a>
         </li>
         <li class="nav-item">
-            <a class="nav-link" href="#cobros">
-                <i class="fas fa-cash-register"></i> <span>Cobros</span>
+            <a class="nav-link" href="{% url 'ventas:mapa_ventas' %}">
+                <i class="fas fa-globe-americas"></i> <span>Mapa de Ventas</span>
+            </a>
+        </li>
+        {% endif %}
+        {% if user_role == 'admin' or user_role == 'cobrador' %}
+        <li class="nav-item">
+            <a class="nav-link" href="{% url 'bonanza_cobros:ruta_list' %}">
+                <i class="fas fa-route"></i> <span>Rutas de Cobro</span>
             </a>
         </li>
         <li class="nav-item">
-            <a class="nav-link" href="#pagos">
+            <a class="nav-link" href="{% url 'bonanza_cobros:cuota_list' %}">
+                <i class="fas fa-cash-register"></i> <span>Cuotas</span>
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" href="{% url 'bonanza_cobros:pago_list' %}">
                 <i class="fas fa-credit-card"></i> <span>Pagos</span>
             </a>
         </li>
         <li class="nav-item">
+            <a class="nav-link" href="{% url 'bonanza_cobros:visita_list' %}">
+                <i class="fas fa-clipboard-list"></i> <span>Visitas / Promesas</span>
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" href="{% url 'bonanza_cobros:cierre_list' %}">
+                <i class="fas fa-calculator"></i> <span>Cierres de Caja</span>
+            </a>
+        </li>
+        {% endif %}
+        {% if user_role == 'admin' or user_role == 'vendedor' %}
+        <li class="nav-item">
+            <a class="nav-link" href="{% url 'inventario:lista_productos' %}">
+                <i class="fas fa-box-open"></i> <span>Productos</span>
+            </a>
+        </li>
+        <li class="nav-item">
             <a class="nav-link" href="{% url 'inventario:lista_bodegas' %}">
-                <i class="fas fa-boxes"></i> <span>Inventario</span>
+                <i class="fas fa-boxes"></i> <span>Bodegas / Inventario</span>
+            </a>
+        </li>
+        {% endif %}
+        {% if user_role == 'admin' %}
+        <li class="nav-item">
+            <a class="nav-link" href="{% url 'reportes_panel' %}">
+                <i class="fas fa-chart-line"></i> <span>Reportes / Comisiones</span>
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" href="{% url 'inventario:lista_movimientos' %}">
+                <i class="fas fa-exchange-alt"></i> <span>Movimientos Stock</span>
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" href="{% url 'inventario:lista_categorias' %}">
+                <i class="fas fa-tags"></i> <span>Categorías</span>
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" href="{% url 'inventario:lista_municipios' %}">
+                <i class="fas fa-city"></i> <span>Municipios</span>
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" href="{% url 'zonas:lista_zonas' %}">
+                <i class="fas fa-map-marked-alt"></i> <span>Zonas</span>
             </a>
         </li>
         <li class="nav-item">
@@ -94,29 +159,10 @@
         </li>
         <li class="nav-item">
             <a class="nav-link" href="{% url 'proveedores:lista_proveedores' %}">
-                <i class="fas fa-user-shield"></i> <span>Proveedores</span>
+                <i class="fas fa-truck"></i> <span>Proveedores</span>
             </a>
         </li>
-        <li class="nav-item">
-            <a class="nav-link" href="{% url 'zonas:lista_zonas' %}">
-                <i class="fas fa-map-marked-alt"></i> <span>Zonas</span>
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link" href="#mapa_clientes">
-                <i class="fas fa-globe-americas"></i> <span>Mapa de Clientes</span>
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link" href="#seguimiento_empleados">
-                <i class="fas fa-location-arrow"></i> <span>Seguimiento Empleados</span>
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link" href="#configuracion">
-                <i class="fas fa-cog"></i> <span>Configuraciones</span>
-            </a>
-        </li>
+        {% endif %}
         <li class="nav-item mt-auto">
             <form action="{% url 'logout' %}" method="post" id="logout">
                 {% csrf_token %}
@@ -132,8 +178,7 @@
 <div class="main-content">
     <nav class="navbar navbar-top">
         <div class="container-fluid">
-            <button class="btn btn-primary navbar-toggler-sidebar d-md-none" type="button" data-bs-toggle="offcanvas"
-                    data-bs-target="#sidebar" aria-controls="sidebar">
+            <button class="btn btn-primary navbar-toggler-sidebar d-md-none" type="button" aria-label="Abrir menú">
                 <i class="fas fa-bars"></i>
             </button>
             <a class="navbar-brand d-md-none fw-bold text-primary" href="#">Bonanza</a>
@@ -145,7 +190,10 @@
                     <a class="nav-link dropdown-toggle text-dark" href="#" id="dropdownMenuLink"
                        data-bs-toggle="dropdown" aria-expanded="false">
                         <i class="fas fa-user-circle me-2"></i>
-                        {% if user.is_authenticated %}{{ user.username|upper }}{% else %}Invitado{% endif %}
+                        {% if user.is_authenticated %}
+                            {{ user.username|upper }}
+                            {% if user_role %}<span class="badge bg-secondary ms-1">{{ user_role|upper }}</span>{% endif %}
+                        {% else %}Invitado{% endif %}
                     </a>
                     <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdownMenuLink">
                         <li><a class="dropdown-item" href="#">Perfil</a></li>
@@ -162,6 +210,17 @@
             </div>
         </div>
     </nav>
+
+    {% if messages %}
+    <div class="container-fluid px-0 mb-3">
+        {% for message in messages %}
+        <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show alert-custom" role="alert">
+            {{ message }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
 
     {% block content %}
     {% endblock %}
@@ -199,6 +258,13 @@
 
 <!-- Funciones personalizadas -->
 <script src="{% static 'js/funciones.js' %}"></script>
+<script>
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+            navigator.serviceWorker.register('/sw.js').catch(function () {});
+        });
+    }
+</script>
 
 {% block extra_js %}
 {% endblock %}

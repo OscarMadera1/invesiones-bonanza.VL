@@ -6,6 +6,9 @@
     <h2>{% if object %}Editar{% else %}Registrar{% endif %} Pago</h2>
     <form method="post">
         {% csrf_token %}
+        {% if next_url %}
+        <input type="hidden" name="next" value="{{ next_url }}">
+        {% endif %}
         {{ form|crispy }}
         <button type="submit" class="btn btn-success mt-2">Guardar</button>
         <a href="{% url 'bonanza_cobros:pago_list' %}" class="btn btn-secondary mt-2">Cancelar</a>

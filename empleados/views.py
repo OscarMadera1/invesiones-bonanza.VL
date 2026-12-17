@@ -1,34 +1,47 @@
-from django.shortcuts import render, redirect, get_object_or_404
-from .models import Empleado
-from .forms import EmpleadoForm
-from django.contrib.auth.decorators import login_required
+from django.contrib import messages
+from django.db.models.deletion import ProtectedError
+from django.shortcuts import get_object_or_404, redirect, render
 
-@login_required
+from usuarios.permissions import role_required
+from .forms import EmpleadoForm
+from .models import Empleado
+
+
+@role_required('admin')
 def lista_empleados(request):
-    empleados = Empleado.objects.all()
+    empleados = Empleado.objects.select_related('usuario').all()
     return render(request, 'bonanza_empleados/lista_empleados.html', {'empleados': empleados})
 
-@login_required
+
+@role_required('admin')
 def crear_empleado(request):
     form = EmpleadoForm(request.POST or None)
     if form.is_valid():
         form.save()
+        messages.success(request, "Empleado creado correctamente.")
         return redirect('empleados:lista_empleados')
     return render(request, 'bonanza_empleados/form_empleado.html', {'form': form})
 
-@login_required
+
+@role_required('admin')
 def editar_empleado(request, empleado_id):
     empleado = get_object_or_404(Empleado, id=empleado_id)
     form = EmpleadoForm(request.POST or None, instance=empleado)
     if form.is_valid():
         form.save()
+        messages.success(request, "Empleado actualizado correctamente.")
         return redirect('empleados:lista_empleados')
     return render(request, 'bonanza_empleados/form_empleado.html', {'form': form})
 
-@login_required
+
+@role_required('admin')
 def eliminar_empleado(request, empleado_id):
     empleado = get_object_or_404(Empleado, id=empleado_id)
     if request.method == 'POST':
-        empleado.delete()
+        try:
+            empleado.delete()
+            messages.success(request, "Empleado eliminado correctamente.")
+        except ProtectedError:
+            messages.error(request, "No se puede eliminar este empleado porque tiene zonas, ventas o rutas asociadas.")
         return redirect('empleados:lista_empleados')
     return render(request, 'bonanza_empleados/confirmar_eliminar.html', {'obj': empleado})

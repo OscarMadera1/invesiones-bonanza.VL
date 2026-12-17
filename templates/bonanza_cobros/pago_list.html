@@ -1,35 +1,50 @@
 {% extends 'base.html' %}
 {% load static %}
 
+{% block title %}Pagos{% endblock %}
+
 {% block content %}
-<div class="container mt-4">
-    <h2 class="mb-4">Historial de Pagos</h2>
-    <a href="{% url 'bonanza_cobros:pago_create' %}" class="btn btn-primary mb-3">Registrar Pago</a>
+<div class="container-fluid mt-3">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2><i class="fas fa-credit-card me-2"></i>Historial de Pagos</h2>
+        <a href="{% url 'bonanza_cobros:pago_create' %}" class="btn btn-success"><i class="bi bi-plus-circle"></i> Registrar Pago</a>
+    </div>
     <div class="table-responsive">
-        <table class="table table-bordered table-striped" id="pagoTable">
+        <table class="table table-bordered table-striped table-hover datatable" id="pagoTable">
             <thead class="table-dark">
                 <tr>
                     <th>ID</th>
                     <th>Cliente</th>
-                    <th>Cuota</th>
-                    <th>Valor Pagado</th>
-                    <th>Fecha</th>
+                    <th>Venta / Cuota</th>
+                    <th>Cobrador</th>
                     <th>Método</th>
+                    <th>Monto Pagado</th>
+                    <th>Fecha</th>
+                    <th>Comprobante</th>
                     <th>Acciones</th>
                 </tr>
             </thead>
             <tbody>
-                {% for pago in object_list %}
+                {% for pago in pagos %}
                 <tr>
-                    <td>{{ pago.id }}</td>
-                    <td>{{ pago.cuota.cliente.nombre }}</td>
-                    <td>#{{ pago.cuota.id }} - ${{ pago.cuota.valor }}</td>
-                    <td>${{ pago.valor_pagado|floatformat:0 }}</td>
-                    <td>{{ pago.fecha|date:"d/m/Y H:i" }}</td>
-                    <td>{{ pago.metodo }}</td>
+                    <td>#{{ pago.id }}</td>
+                    <td><a href="{% url 'bonanza_clientes:cliente_detail' pago.cuota.cliente.pk %}">{{ pago.cuota.cliente }}</a></td>
                     <td>
-                        <a href="{% url 'bonanza_cobros:pago_update' pago.id %}" class="btn btn-sm btn-warning">Editar</a>
-                        <a href="{% url 'bonanza_cobros:pago_delete' pago.id %}" class="btn btn-sm btn-danger">Eliminar</a>
+                        {% if pago.cuota.venta %}
+                            <a href="{% url 'ventas:venta_detalle' pago.cuota.venta.pk %}">Venta #{{ pago.cuota.venta.id }}</a> · Cuota {{ pago.cuota.numero_cuota }}
+                        {% else %}
+                            Cuota #{{ pago.cuota.id }}
+                        {% endif %}
+                    </td>
+                    <td>{{ pago.cobrador }}</td>
+                    <td><span class="badge bg-info text-dark">{{ pago.get_metodo_pago_display }}</span></td>
+                    <td class="fw-semibold text-success">${{ pago.monto_pagado|floatformat:2 }}</td>
+                    <td>{{ pago.fecha_pago|date:"d/m/Y H:i" }}</td>
+                    <td>{{ pago.comprobante|default:"-" }}</td>
+                    <td class="text-nowrap">
+                        <a href="{% url 'bonanza_cobros:pago_recibo' pago.id %}" class="btn btn-sm btn-outline-secondary" title="Ver Recibo"><i class="bi bi-printer"></i></a>
+                        <a href="{% url 'bonanza_cobros:pago_update' pago.id %}" class="btn btn-sm btn-warning" title="Editar"><i class="bi bi-pencil-square"></i></a>
+                        <a href="{% url 'bonanza_cobros:pago_delete' pago.id %}" class="btn btn-sm btn-danger" title="Eliminar"><i class="bi bi-trash"></i></a>
                     </td>
                 </tr>
                 {% endfor %}
@@ -37,9 +52,17 @@
         </table>
     </div>
 </div>
+{% endblock %}
 
-<script src="{% static 'js/datatables.min.js' %}"></script>
+{% block extra_js %}
 <script>
-    new DataTable('#pagoTable');
+    $(document).ready(function () {
+        $('#pagoTable').DataTable({
+            order: [[0, 'desc']],
+            language: {
+                url: 'https://cdn.datatables.net/plug-ins/1.13.6/i18n/es-ES.json'
+            }
+        });
+    });
 </script>
 {% endblock %}

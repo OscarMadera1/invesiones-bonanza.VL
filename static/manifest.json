@@ -1,0 +1,19 @@
+{
+  "name": "Inversiones Bonanza - Ventas y Cobros",
+  "short_name": "Bonanza",
+  "description": "Gestión de ventas, inventario, rutas de cobro y cartera puerta a puerta.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f0f2f5",
+  "theme_color": "#2c3e50",
+  "lang": "es-CO",
+  "icons": [
+    {
+      "src": "/static/img/icon-bonanza.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,2 +1,9 @@
-__pycahche__/
-*.pyc
+__pycache__/
+*.py[cod]
+*$py.class
+.env
+staticfiles/
+media/
+.DS_Store
+.idea/
+*.log

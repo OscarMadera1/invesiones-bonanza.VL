@@ -1,15 +1,16 @@
 from django.shortcuts import render, get_object_or_404, redirect
+from django.db.models.deletion import ProtectedError
 from .models import Zona
 from .forms import ZonaForm
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
+from usuarios.permissions import role_required
 
-@login_required
+@role_required('admin')
 def lista_zonas(request):
-    zonas = Zona.objects.all()
+    zonas = Zona.objects.select_related('cobrador_asignado', 'bodega').all()
     return render(request, 'bonanza_zonas/lista_zonas.html', {'zonas': zonas})
 
-@login_required
+@role_required('admin')
 def crear_zona(request):
     if request.method == 'POST':
         form = ZonaForm(request.POST)
@@ -21,7 +22,7 @@ def crear_zona(request):
         form = ZonaForm()
     return render(request, 'bonanza_zonas/formulario_zona.html', {'form': form, 'titulo': 'Crear Zona'})
 
-@login_required
+@role_required('admin')
 def editar_zona(request, zona_id):
     zona = get_object_or_404(Zona, id=zona_id)
     if request.method == 'POST':
@@ -34,11 +35,14 @@ def editar_zona(request, zona_id):
         form = ZonaForm(instance=zona)
     return render(request, 'bonanza_zonas/formulario_zona.html', {'form': form, 'titulo': 'Editar Zona'})
 
-@login_required
+@role_required('admin')
 def eliminar_zona(request, zona_id):
     zona = get_object_or_404(Zona, id=zona_id)
     if request.method == 'POST':
-        zona.delete()
-        messages.success(request, "Zona eliminada correctamente.")
+        try:
+            zona.delete()
+            messages.success(request, "Zona eliminada correctamente.")
+        except ProtectedError:
+            messages.error(request, "No se puede eliminar esta zona porque tiene ventas asociadas.")
         return redirect('zonas:lista_zonas')
     return render(request, 'bonanza_zonas/zonas_confirm_delete.html', {'zona': zona})

@@ -33,4 +33,8 @@ urlpatterns = [
     path('bodegas/<int:bodega_id>/inventario/crear/', views.crear_inventario_bodega, name='crear_inventario_bodega'),
     path('bodegas/<int:bodega_id>/inventario/editar/<int:item_id>/', views.editar_inventario_bodega, name='editar_inventario_bodega'),
     path('bodegas/<int:bodega_id>/inventario/eliminar/<int:item_id>/', views.eliminar_inventario_bodega, name='eliminar_inventario_bodega'),
+
+    # Movimientos de inventario
+    path('movimientos/', views.lista_movimientos, name='lista_movimientos'),
+    path('movimientos/registrar/', views.registrar_movimiento, name='registrar_movimiento'),
 ]

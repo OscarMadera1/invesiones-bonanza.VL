@@ -1,0 +1,71 @@
+{% extends 'base.html' %}
+
+{% block title %}Registrar Movimiento de Stock{% endblock %}
+
+{% block content %}
+<div class="container mt-4" style="max-width: 720px;">
+    <div class="card shadow">
+        <div class="card-header">
+            <h5 class="mb-0"><i class="fas fa-exchange-alt me-2"></i>Registrar Movimiento de Inventario</h5>
+        </div>
+        <div class="card-body">
+            <form method="post">
+                {% csrf_token %}
+
+                {% if form.non_field_errors %}
+                <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+                {% endif %}
+
+                <div class="mb-3">
+                    {{ form.operacion.label_tag }}
+                    {{ form.operacion }}
+                    {{ form.operacion.errors }}
+                </div>
+                <div class="mb-3">
+                    {{ form.bodega.label_tag }}
+                    {{ form.bodega }}
+                    {{ form.bodega.errors }}
+                </div>
+                <div class="mb-3" id="campo-destino">
+                    {{ form.bodega_destino.label_tag }}
+                    {{ form.bodega_destino }}
+                    {{ form.bodega_destino.errors }}
+                </div>
+                <div class="mb-3">
+                    {{ form.producto.label_tag }}
+                    {{ form.producto }}
+                    {{ form.producto.errors }}
+                </div>
+                <div class="mb-3">
+                    {{ form.cantidad.label_tag }}
+                    {{ form.cantidad }}
+                    {{ form.cantidad.errors }}
+                </div>
+                <div class="mb-3">
+                    {{ form.observacion.label_tag }}
+                    {{ form.observacion }}
+                    {{ form.observacion.errors }}
+                </div>
+
+                <button type="submit" class="btn btn-success">Guardar Movimiento</button>
+                <a href="{% url 'inventario:lista_movimientos' %}" class="btn btn-secondary">Cancelar</a>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const opSelect = document.getElementById('id_operacion');
+    const campoDestino = document.getElementById('campo-destino');
+
+    function toggleDestino() {
+        campoDestino.style.display = opSelect.value === 'traslado' ? 'block' : 'none';
+    }
+    opSelect.addEventListener('change', toggleDestino);
+    toggleDestino();
+});
+</script>
+{% endblock %}

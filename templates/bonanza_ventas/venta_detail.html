@@ -1,63 +1,196 @@
 {% extends 'base.html' %}
+
+{% block title %}Detalle Venta #{{ venta.id }}{% endblock %}
+
 {% block content %}
-<h2>Detalle Venta #{{ venta.id }}</h2>
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2>Detalle Venta #{{ venta.id }}</h2>
+        <div>
+            <a href="{% url 'bonanza_clientes:cliente_detail' venta.cliente.pk %}" class="btn btn-outline-info">
+                <i class="bi bi-wallet2"></i> Estado de cuenta cliente
+            </a>
+            <a href="{% url 'ventas:venta_list' %}" class="btn btn-secondary">Volver</a>
+            {% if not venta.tiene_pagos_registrados %}
+            <a href="{% url 'ventas:venta_editar' venta.pk %}" class="btn btn-warning">Editar</a>
+            <a href="{% url 'ventas:venta_eliminar' venta.pk %}" class="btn btn-danger">Eliminar</a>
+            {% endif %}
+        </div>
+    </div>
 
-<p><strong>Cliente:</strong> {{ venta.cliente }}</p>
-<p><strong>Vendedor:</strong> {{ venta.vendedor }}</p>
-<p><strong>Fecha:</strong> {{ venta.fecha_venta|date:"d/m/Y H:i" }}</p>
-<p><strong>Descuento:</strong> {{ venta.descuento }}%</p>
-<p><strong>Estado:</strong> {{ venta.estado }}</p>
+    <div class="row g-3 mb-4">
+        <div class="col-md-6">
+            <div class="card h-100">
+                <div class="card-header">Información de la Venta</div>
+                <div class="card-body">
+                    <p class="mb-1"><strong>Cliente:</strong> {{ venta.cliente }}</p>
+                    <p class="mb-1"><strong>Vendedor:</strong> {{ venta.vendedor }}</p>
+                    <p class="mb-1"><strong>Fecha:</strong> {{ venta.fecha_venta|date:"d/m/Y H:i" }}</p>
+                    <p class="mb-1"><strong>Municipio / Zona:</strong> {{ venta.municipio }} / {{ venta.zona }}</p>
+                    <p class="mb-0">
+                        <strong>Estado:</strong>
+                        <span class="badge {% if venta.estado == 'finalizada' %}bg-success{% elif venta.estado == 'cancelada' %}bg-danger{% else %}bg-warning text-dark{% endif %}">
+                            {{ venta.get_estado_display }}
+                        </span>
+                    </p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card h-100">
+                <div class="card-header">Resumen Financiero</div>
+                <div class="card-body">
+                    <p class="mb-1"><strong>Tipo de Venta:</strong> {{ venta.get_tipo_venta_display }}</p>
+                    <p class="mb-1"><strong>Subtotal Productos:</strong> ${{ venta.subtotal_productos|floatformat:2 }}</p>
+                    <p class="mb-1">
+                        <strong>Descuento ({{ venta.descuento|floatformat:2 }}%):</strong>
+                        <span class="text-danger">- ${{ venta.valor_descuento|floatformat:2 }}</span>
+                    </p>
+                    <p class="mb-1"><strong>Total Venta:</strong> <span class="fw-bold">${{ venta.total|floatformat:2 }}</span></p>
+                    {% if venta.tipo_venta == 'credito' %}
+                    <p class="mb-1"><strong>Cuota Inicial:</strong> ${{ venta.cuota_inicial|floatformat:2 }} ({{ venta.numero_cuotas }} cuotas - {{ venta.get_periodicidad_display }})</p>
+                    {% endif %}
+                    <p class="mb-1"><strong>Total Abonado:</strong> <span class="text-success fw-bold">${{ venta.total_abonado|floatformat:2 }}</span></p>
+                    <p class="mb-0"><strong>Saldo Pendiente:</strong> <span class="{% if venta.saldo_pendiente > 0 %}text-danger{% else %}text-success{% endif %} fw-bold">${{ venta.saldo_pendiente|floatformat:2 }}</span></p>
+                </div>
+            </div>
+        </div>
+    </div>
 
-<h4>Productos</h4>
-<table class="table table-bordered">
-    <thead>
-    <tr>
-        <th>Producto</th>
-        <th>Cantidad</th>
-        <th>Precio Unitario</th>
-        <th>Subtotal</th>
-    </tr>
-    </thead>
-    <tbody>
-    {% for detalle in venta.detalles.all %}
-    <tr>
-        <td>{{ detalle.producto }}</td>
-        <td>{{ detalle.cantidad }}</td>
-        <td>${{ detalle.precio_unitario|floatformat:2 }}</td>
-        <td>${{ detalle.subtotal|floatformat:2 }}</td>
-    </tr>
-    {% endfor %}
-    </tbody>
-</table>
+    <h4>Productos</h4>
+    <div class="table-responsive mb-4">
+        <table class="table table-bordered">
+            <thead>
+            <tr>
+                <th>Producto</th>
+                <th>Cantidad</th>
+                <th>Precio Unitario</th>
+                <th>Subtotal</th>
+            </tr>
+            </thead>
+            <tbody>
+            {% for detalle in venta.detalles.all %}
+            <tr>
+                <td>{{ detalle.producto }}</td>
+                <td>{{ detalle.cantidad }}</td>
+                <td>${{ detalle.precio_unitario|floatformat:2 }}</td>
+                <td>${{ detalle.subtotal|floatformat:2 }}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr>
+                    <th colspan="3" class="text-end">Subtotal:</th>
+                    <th>${{ venta.subtotal_productos|floatformat:2 }}</th>
+                </tr>
+                {% if venta.descuento > 0 %}
+                <tr>
+                    <th colspan="3" class="text-end text-danger">Descuento ({{ venta.descuento|floatformat:2 }}%):</th>
+                    <th class="text-danger">- ${{ venta.valor_descuento|floatformat:2 }}</th>
+                </tr>
+                {% endif %}
+                <tr class="table-light">
+                    <th colspan="3" class="text-end">Total Final:</th>
+                    <th>${{ venta.total|floatformat:2 }}</th>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
 
-<p><strong>Total:</strong> ${{ venta.total|floatformat:2 }}</p>
-{% if venta.latitud and venta.longitud %}
-<div id="map" style="height: 300px;"></div>
+    {% if cuotas %}
+    <h4>Plan de Cuotas</h4>
+    <div class="table-responsive mb-4">
+        <table class="table table-bordered table-striped">
+            <thead>
+            <tr>
+                <th>Cuota #</th>
+                <th>Vencimiento</th>
+                <th>Monto</th>
+                <th>Pagado</th>
+                <th>Saldo</th>
+                <th>Estado</th>
+                <th>Acciones</th>
+            </tr>
+            </thead>
+            <tbody>
+            {% for cuota in cuotas %}
+            <tr>
+                <td>{{ cuota.numero_cuota }}</td>
+                <td>{{ cuota.fecha_vencimiento|date:"d/m/Y" }}</td>
+                <td>${{ cuota.monto|floatformat:2 }}</td>
+                <td>${{ cuota.total_pagado|floatformat:2 }}</td>
+                <td class="{% if cuota.saldo_pendiente > 0 %}text-danger fw-semibold{% else %}text-success{% endif %}">
+                    ${{ cuota.saldo_pendiente|floatformat:2 }}
+                </td>
+                <td>
+                    {% if cuota.pagado %}
+                        <span class="badge bg-success">Pagado</span>
+                    {% elif cuota.esta_vencida %}
+                        <span class="badge bg-danger">Vencida</span>
+                    {% else %}
+                        <span class="badge bg-warning text-dark">Pendiente</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if not cuota.pagado %}
+                    <a href="{% url 'bonanza_cobros:pago_create' %}?cuota={{ cuota.id }}" class="btn btn-sm btn-success">
+                        <i class="bi bi-cash-coin"></i> Pagar
+                    </a>
+                    {% else %}
+                    {% with ultimo_pago=cuota.pagos.last %}
+                        {% if ultimo_pago %}
+                        <a href="{% url 'bonanza_cobros:pago_recibo' ultimo_pago.id %}" class="btn btn-sm btn-outline-secondary">
+                            <i class="bi bi-printer"></i> Recibo
+                        </a>
+                        {% endif %}
+                    {% endwith %}
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+
+    {% if venta.latitud and venta.longitud %}
+    <h4>Ubicación de la venta</h4>
+    <div id="map" style="height: 300px;" class="mb-3"></div>
+    {% else %}
+    <p><em>No hay ubicación registrada para esta venta.</em></p>
+    {% endif %}
+</div>
+{% endblock %}
+
 {% block extra_js %}
-
+{% if venta.latitud and venta.longitud %}
 <script>
     document.addEventListener('DOMContentLoaded', function () {
-      var lat = {{ venta.latitud|stringformat:"f"|default:"null" }};
-      var lon = {{ venta.longitud|stringformat:"f"|default:"null" }};
+        var lat = {{ venta.latitud|stringformat:"f" }};
+        var lon = {{ venta.longitud|stringformat:"f" }};
 
-      if (lat !== null && lon !== null) {
-          var map = L.map('map').setView([lat, lon], 15);
-          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-              maxZoom: 19,
-          }).addTo(map);
-          L.marker([lat, lon]).addTo(map)
-              .bindPopup('Ubicación de la venta')
-              .openPopup();
-      }
-  });
+        var osmLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            referrerPolicy: 'origin',
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        });
+        var esriCalles = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+            maxZoom: 19,
+            attribution: 'Tiles &copy; Esri'
+        });
+        var map = L.map('map', {
+            center: [lat, lon],
+            zoom: 15,
+            layers: [osmLayer]
+        });
+        L.control.layers({
+            'OpenStreetMap': osmLayer,
+            'Calles (Esri)': esriCalles
+        }).addTo(map);
+        L.marker([lat, lon]).addTo(map)
+            .bindPopup('Ubicación de la venta')
+            .openPopup();
+    });
 </script>
-{% endblock %}
-{% else %}
-<p><em>No hay ubicación registrada para esta venta.</em></p>
 {% endif %}
-
-<a href="{% url 'ventas:venta_list' %}" class="btn btn-secondary">Volver al listado</a>
-<a href="{% url 'ventas:venta_editar' venta.pk %}" class="btn btn-warning">Editar</a>
-<a href="{% url 'ventas:venta_eliminar' venta.pk %}" class="btn btn-danger">Eliminar</a>
-
 {% endblock %}

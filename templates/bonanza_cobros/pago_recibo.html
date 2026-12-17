@@ -1,0 +1,116 @@
+{% extends 'base.html' %}
+{% load cobros_extras %}
+
+{% block title %}Recibo de Pago #{{ pago.id }}{% endblock %}
+
+{% block extra_css %}
+<style>
+@media print {
+    #sidebar, .navbar-top, footer, .no-print {
+        display: none !important;
+    }
+    .main-content {
+        padding: 0 !important;
+        margin: 0 !important;
+    }
+    .card {
+        box-shadow: none !important;
+        border: 1px solid #dee2e6 !important;
+    }
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container mt-4" style="max-width: 700px;">
+    <div class="d-flex justify-content-between align-items-center mb-3 no-print">
+        <h3>Comprobante de Pago</h3>
+        <div class="d-flex flex-wrap gap-2">
+            {% with wa_url=pago|whatsapp_recibo_url %}
+            {% if wa_url %}
+            <a href="{{ wa_url }}" target="_blank" rel="noopener" class="btn btn-success">
+                <i class="fab fa-whatsapp"></i> Enviar por WhatsApp
+            </a>
+            {% endif %}
+            {% endwith %}
+            <button type="button" onclick="window.print()" class="btn btn-primary">
+                <i class="bi bi-printer"></i> Imprimir
+            </button>
+            <a href="{% url 'bonanza_cobros:pago_list' %}" class="btn btn-secondary">Volver</a>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span><strong>INVERSIONES BONANZA</strong> — Recibo de Caja</span>
+            <span>N° {{ pago.id|stringformat:"06d" }}</span>
+        </div>
+        <div class="card-body">
+            <div class="row mb-3">
+                <div class="col-sm-6">
+                    <p class="mb-1"><strong>Cliente:</strong> {{ pago.cuota.cliente }}</p>
+                    <p class="mb-1"><strong>Identificación:</strong> {{ pago.cuota.cliente.identificacion }}</p>
+                    <p class="mb-0"><strong>Teléfono:</strong> {{ pago.cuota.cliente.telefono }}</p>
+                </div>
+                <div class="col-sm-6 text-sm-end">
+                    <p class="mb-1"><strong>Fecha de Pago:</strong> {{ pago.fecha_pago|date:"d/m/Y H:i" }}</p>
+                    <p class="mb-1"><strong>Cobrador:</strong> {{ pago.cobrador }}</p>
+                    <p class="mb-0"><strong>Método de Pago:</strong> {{ pago.get_metodo_pago_display }}</p>
+                </div>
+            </div>
+
+            <hr>
+
+            <table class="table table-sm table-bordered mb-3">
+                <thead>
+                    <tr>
+                        <th>Concepto</th>
+                        <th class="text-end">Valor</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>
+                            {% if pago.cuota.venta %}
+                                Abono a Venta #{{ pago.cuota.venta.id }} — Cuota #{{ pago.cuota.numero_cuota }}
+                            {% else %}
+                                Abono a Cuota #{{ pago.cuota.id }}
+                            {% endif %}
+                            (Vencimiento: {{ pago.cuota.fecha_vencimiento|date:"d/m/Y" }})
+                        </td>
+                        <td class="text-end fw-bold">${{ pago.monto_pagado|floatformat:2 }}</td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <div class="row">
+                <div class="col-sm-6">
+                    {% if pago.comprobante %}
+                    <p class="mb-1"><strong>Ref. / Comprobante:</strong> {{ pago.comprobante }}</p>
+                    {% endif %}
+                    {% if pago.observaciones %}
+                    <p class="mb-0"><strong>Observaciones:</strong> {{ pago.observaciones }}</p>
+                    {% endif %}
+                </div>
+                <div class="col-sm-6 text-sm-end">
+                    <p class="mb-1"><strong>Valor Cuota:</strong> ${{ pago.cuota.monto|floatformat:2 }}</p>
+                    <p class="mb-1"><strong>Saldo Restante Cuota:</strong> ${{ pago.cuota.saldo_pendiente|floatformat:2 }}</p>
+                    {% if pago.cuota.venta %}
+                    <p class="mb-0"><strong>Saldo Total Venta:</strong> ${{ pago.cuota.venta.saldo_pendiente|floatformat:2 }}</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            <hr class="mt-4">
+            <div class="row text-center pt-3">
+                <div class="col-6">
+                    <div class="border-top pt-1 mx-3 small text-muted">Firma Cobrador</div>
+                </div>
+                <div class="col-6">
+                    <div class="border-top pt-1 mx-3 small text-muted">Firma Cliente</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

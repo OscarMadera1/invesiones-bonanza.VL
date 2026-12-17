@@ -1,5 +1,8 @@
 {% extends 'base.html' %}
 {% load static %}
+
+{% block title %}Mapa de Ventas{% endblock %}
+
 {% block content %}
 <h2 class="mb-4">Mapa de Ventas</h2>
 
@@ -25,10 +28,9 @@
     {{ form.zona }}
   </div>
   <div class="col">
-    <button class="btn btn-primary w-100" type="submit"><i class="bi bi-filter"></i>  Filtrar</button>
+    <button class="btn btn-primary w-100" type="submit"><i class="bi bi-filter"></i> Filtrar</button>
   </div>
 </form>
-
 
 <div class="row mb-4">
   <div class="col-md-6">
@@ -58,75 +60,82 @@
   </div>
 </div>
 
-<!-- Scripts para gráficos -->
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script>
-  const dataVendedor = {
-    labels: {{ labels_vendedor|safe }},
-    datasets: [{
-      label: 'Ventas por Vendedor',
-      data: {{ data_vendedor|safe }},
-      backgroundColor: 'rgba(54, 162, 235, 0.6)',
-      borderColor: 'rgba(54, 162, 235, 1)',
-      borderWidth: 1
-    }]
-  };
-
-  const configVendedor = {
-    type: 'bar',
-    data: dataVendedor,
-    options: {
-      responsive: true,
-      scales: { y: { beginAtZero: true } }
-    }
-  };
-  new Chart(document.getElementById('graficoVendedor'), configVendedor);
-
-  const dataFecha = {
-    labels: {{ labels_fecha|safe }},
-    datasets: [{
-      label: 'Ventas por Día',
-      data: {{ data_fecha|safe }},
-      fill: false,
-      borderColor: 'rgba(255, 99, 132, 1)',
-      tension: 0.1
-    }]
-  };
-
-  const configFecha = {
-    type: 'line',
-    data: dataFecha,
-    options: {
-      responsive: true,
-      scales: { y: { beginAtZero: true } }
-    }
-  };
-  new Chart(document.getElementById('graficoFecha'), configFecha);
-</script>
-
-<!-- Mapa de Leaflet -->
 <div id="map" style="height: 500px;" class="mb-4"></div>
 
-<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
-<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
-
-<!-- Datos serializados -->
 <script id="ventas_data" type="application/json">
   {{ ventas_json|safe }}
 </script>
+{% endblock %}
 
-<!-- Script para mapa -->
+{% block extra_js %}
 <script>
   document.addEventListener('DOMContentLoaded', function () {
-    var map = L.map('map').setView([4.5709, -74.2973], 6);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 18
+    const dataVendedor = {
+      labels: {{ labels_vendedor|safe }},
+      datasets: [{
+        label: 'Ventas por Vendedor',
+        data: {{ data_vendedor|safe }},
+        backgroundColor: 'rgba(54, 162, 235, 0.6)',
+        borderColor: 'rgba(54, 162, 235, 1)',
+        borderWidth: 1
+      }]
+    };
+    new Chart(document.getElementById('graficoVendedor'), {
+      type: 'bar',
+      data: dataVendedor,
+      options: {
+        responsive: true,
+        scales: { y: { beginAtZero: true } }
+      }
+    });
+
+    const dataFecha = {
+      labels: {{ labels_fecha|safe }},
+      datasets: [{
+        label: 'Ventas por Día',
+        data: {{ data_fecha|safe }},
+        fill: false,
+        borderColor: 'rgba(255, 99, 132, 1)',
+        tension: 0.1
+      }]
+    };
+    new Chart(document.getElementById('graficoFecha'), {
+      type: 'line',
+      data: dataFecha,
+      options: {
+        responsive: true,
+        scales: { y: { beginAtZero: true } }
+      }
+    });
+
+    const osmLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      referrerPolicy: 'origin',
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    });
+    const esriCalles = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19,
+      attribution: 'Tiles &copy; Esri'
+    });
+    const esriSatelite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19,
+      attribution: 'Tiles &copy; Esri'
+    });
+
+    const map = L.map('map', {
+      center: [4.5709, -74.2973],
+      zoom: 6,
+      layers: [osmLayer]
+    });
+    L.control.layers({
+      'OpenStreetMap': osmLayer,
+      'Calles (Esri)': esriCalles,
+      'Satélite (Esri)': esriSatelite
     }).addTo(map);
 
-    var ventas = JSON.parse(document.getElementById('ventas_data').textContent);
-
+    const ventas = JSON.parse(document.getElementById('ventas_data').textContent || '[]');
     ventas.forEach(function (venta) {
-      if (venta.latitud && venta.longitud) {
+      if (venta.latitud !== null && venta.longitud !== null) {
         L.marker([venta.latitud, venta.longitud])
           .addTo(map)
           .bindPopup(`
@@ -137,12 +146,7 @@
           `);
       }
     });
-  });
-</script>
 
-<!-- Select2 para filtros (si los estás usando) -->
-<script>
-  $(document).ready(function () {
     $('.select2').select2({
       width: '100%',
       placeholder: 'Seleccione una opción',
@@ -150,5 +154,4 @@
     });
   });
 </script>
-
 {% endblock %}
