@@ -38,12 +38,32 @@ class CuotaForm(forms.ModelForm):
 
 
 class PagoForm(forms.ModelForm):
+    EXTENSIONES_PERMITIDAS = ('.jpg', '.jpeg', '.png', '.webp', '.pdf')
+    MAX_EVIDENCIA_BYTES = 5 * 1024 * 1024  # 5 MB
+
     class Meta:
         model = Pago
-        fields = ['cuota', 'cobrador', 'monto_pagado', 'metodo_pago', 'comprobante', 'fecha_pago', 'observaciones']
+        fields = [
+            'cuota',
+            'cobrador',
+            'monto_pagado',
+            'metodo_pago',
+            'comprobante',
+            'evidencia',
+            'fecha_pago',
+            'latitud',
+            'longitud',
+            'observaciones',
+        ]
         widgets = {
             'fecha_pago': forms.DateTimeInput(attrs={'type': 'datetime-local'}, format='%Y-%m-%dT%H:%M'),
+            'evidencia': forms.ClearableFileInput(attrs={'accept': '.jpg,.jpeg,.png,.webp,.pdf', 'class': 'form-control'}),
+            'latitud': forms.NumberInput(attrs={'class': 'form-control', 'step': 'any', 'id': 'id_latitud', 'placeholder': 'Automático (GPS)'}),
+            'longitud': forms.NumberInput(attrs={'class': 'form-control', 'step': 'any', 'id': 'id_longitud', 'placeholder': 'Automático (GPS)'}),
             'observaciones': forms.Textarea(attrs={'rows': 2}),
+        }
+        labels = {
+            'evidencia': 'Foto / PDF del comprobante (opcional)',
         }
 
     def __init__(self, *args, **kwargs):
@@ -63,10 +83,28 @@ class PagoForm(forms.ModelForm):
             raise ValidationError("El monto pagado debe ser mayor que cero.")
         return monto
 
+    def clean_evidencia(self):
+        archivo = self.cleaned_data.get('evidencia')
+        if archivo and hasattr(archivo, 'name'):
+            nombre = archivo.name.lower()
+            if not nombre.endswith(self.EXTENSIONES_PERMITIDAS):
+                raise ValidationError("Formato no permitido. Usa JPG, PNG, WEBP o PDF.")
+            if getattr(archivo, 'size', 0) > self.MAX_EVIDENCIA_BYTES:
+                raise ValidationError("El archivo de evidencia no puede superar 5 MB.")
+        return archivo
+
     def clean(self):
         cleaned_data = super().clean()
         cuota = cleaned_data.get('cuota')
         monto_pagado = cleaned_data.get('monto_pagado')
+        lat = cleaned_data.get('latitud')
+        lon = cleaned_data.get('longitud')
+
+        if (lat is None) != (lon is None):
+            raise ValidationError("Debe ingresar tanto latitud como longitud, o dejar ambas vacías.")
+        if lat is not None and lon is not None:
+            if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                raise ValidationError("Coordenadas GPS inválidas.")
 
         if cuota and monto_pagado is not None:
             es_misma_cuota = bool(self.instance.pk and self.instance.cuota_id == cuota.id)

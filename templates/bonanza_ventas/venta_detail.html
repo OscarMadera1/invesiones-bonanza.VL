@@ -11,12 +11,27 @@
                 <i class="bi bi-wallet2"></i> Estado de cuenta cliente
             </a>
             <a href="{% url 'ventas:venta_list' %}" class="btn btn-secondary">Volver</a>
-            {% if not venta.tiene_pagos_registrados %}
+            {% if not venta.tiene_pagos_registrados and venta.estado != 'cancelada' %}
             <a href="{% url 'ventas:venta_editar' venta.pk %}" class="btn btn-warning">Editar</a>
+            {% endif %}
+            {% if user_role == 'admin' and venta.estado != 'cancelada' %}
+            <a href="{% url 'ventas:venta_cancelar' venta.pk %}" class="btn btn-outline-danger">
+                <i class="bi bi-arrow-return-left"></i> Cancelar / Devolver
+            </a>
+            {% endif %}
+            {% if user_role == 'admin' and not venta.tiene_pagos_registrados %}
             <a href="{% url 'ventas:venta_eliminar' venta.pk %}" class="btn btn-danger">Eliminar</a>
             {% endif %}
         </div>
     </div>
+
+    {% if venta.estado == 'cancelada' %}
+    <div class="alert alert-danger mb-3">
+        <strong><i class="bi bi-x-circle-fill me-1"></i> Venta Cancelada / Devuelta</strong>
+        {% if venta.fecha_cancelacion %} el {{ venta.fecha_cancelacion|date:"d/m/Y H:i" }}{% endif %}
+        {% if venta.motivo_cancelacion %}<br><strong>Motivo:</strong> {{ venta.motivo_cancelacion }}{% endif %}
+    </div>
+    {% endif %}
 
     <div class="row g-3 mb-4">
         <div class="col-md-6">

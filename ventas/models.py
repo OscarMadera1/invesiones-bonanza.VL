@@ -41,6 +41,8 @@ class Venta(models.Model):
     numero_cuotas = models.PositiveIntegerField(default=1)
     periodicidad = models.CharField(max_length=15, choices=PERIODICIDAD_CHOICES, default='semanal')
     fecha_primer_pago = models.DateField(null=True, blank=True)
+    motivo_cancelacion = models.CharField(max_length=255, blank=True, default='')
+    fecha_cancelacion = models.DateTimeField(null=True, blank=True)
 
     @property
     def total_seguro(self):

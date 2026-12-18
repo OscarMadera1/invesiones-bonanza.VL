@@ -1,0 +1,38 @@
+{
+  "expo": {
+    "name": "Inversiones Bonanza",
+    "slug": "inversiones-bonanza-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Necesitamos tu ubicación GPS para optimizar la ruta de cobro y registrar visitas/ventas.",
+        "NSCameraUsageDescription": "Necesitamos la cámara para tomar foto de comprobantes de pago.",
+        "NSPhotoLibraryUsageDescription": "Necesitamos acceso a fotos para adjuntar comprobantes de transferencia/Nequi."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#2c3e50",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "CAMERA"
+      ],
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-sqlite"
+    ]
+  }
+}

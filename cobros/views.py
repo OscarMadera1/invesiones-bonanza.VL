@@ -79,12 +79,18 @@ class RutaCobroDetailView(RoleRequiredMixin, DetailView):
         cuotas_pendientes = list(cuotas_qs.order_by('fecha_vencimiento', 'cliente__nombre', 'numero_cuota'))
         total_por_cobrar = sum((c.saldo_pendiente for c in cuotas_pendientes), Decimal('0.00'))
         cuotas_vencidas_count = sum(1 for c in cuotas_pendientes if c.esta_vencida)
-        clientes_pendientes = len({c.cliente_id for c in cuotas_pendientes})
+
+        # Fecha de jornada: hoy por defecto, o la fecha seleccionada vía ?fecha=YYYY-MM-DD
+        fecha_str = self.request.GET.get('fecha', '')
+        try:
+            fecha_jornada = date.fromisoformat(fecha_str) if fecha_str else timezone.localdate()
+        except ValueError:
+            fecha_jornada = timezone.localdate()
 
         pagos_jornada_qs = (
             Pago.objects.filter(
                 cobrador=ruta.cobrador,
-                fecha_pago__date=ruta.fecha_programada,
+                fecha_pago__date=fecha_jornada,
             )
             .select_related('cuota', 'cuota__cliente', 'cuota__venta')
             .order_by('-fecha_pago')
@@ -92,15 +98,64 @@ class RutaCobroDetailView(RoleRequiredMixin, DetailView):
         if ruta.zona_id:
             pagos_jornada_qs = pagos_jornada_qs.filter(cuota__cliente__zona=ruta.zona)
 
-        total_recaudado_jornada = pagos_jornada_qs.aggregate(t=Sum('monto_pagado'))['t'] or Decimal('0.00')
+        pagos_jornada = list(pagos_jornada_qs)
+        total_recaudado_jornada = sum((p.monto_pagado for p in pagos_jornada), Decimal('0.00'))
 
         visitas_jornada_qs = (
             VisitaCobro.objects.filter(
                 cobrador=ruta.cobrador,
-                fecha_visita__date=ruta.fecha_programada,
+                fecha_visita__date=fecha_jornada,
             )
             .select_related('cliente', 'cuota')
             .order_by('-fecha_visita')
+        )
+        if ruta.zona_id:
+            visitas_jornada_qs = visitas_jornada_qs.filter(cliente__zona=ruta.zona)
+        visitas_jornada = list(visitas_jornada_qs)
+
+        # Clientes ya gestionados en esta jornada (por pago o por visita/promesa)
+        gestionados_por_cliente = {}
+        for pago in pagos_jornada:
+            cli = pago.cuota.cliente
+            if cli.id not in gestionados_por_cliente:
+                gestionados_por_cliente[cli.id] = {
+                    'cliente': cli,
+                    'tipo': 'pago',
+                    'etiqueta': f"Pago registrado (${pago.monto_pagado:.2f})",
+                    'monto_pagado': pago.monto_pagado,
+                    'hora': pago.fecha_pago,
+                }
+            else:
+                gestionados_por_cliente[cli.id]['monto_pagado'] += pago.monto_pagado
+                gestionados_por_cliente[cli.id]['etiqueta'] = (
+                    f"Pago registrado (${gestionados_por_cliente[cli.id]['monto_pagado']:.2f})"
+                )
+
+        for visita in visitas_jornada:
+            cli = visita.cliente
+            if cli.id not in gestionados_por_cliente:
+                etiqueta = visita.get_resultado_display()
+                if visita.fecha_promesa:
+                    etiqueta += f" ({visita.fecha_promesa.strftime('%d/%m/%Y')})"
+                gestionados_por_cliente[cli.id] = {
+                    'cliente': cli,
+                    'tipo': 'visita',
+                    'etiqueta': etiqueta,
+                    'monto_pagado': Decimal('0.00'),
+                    'hora': visita.fecha_visita,
+                }
+
+        clientes_gestionados_ids = set(gestionados_por_cliente.keys())
+
+        # El recorrido dinámico solo incluye clientes aún pendientes por gestionar en la jornada
+        cuotas_por_visitar = [c for c in cuotas_pendientes if c.cliente_id not in clientes_gestionados_ids]
+        clientes_pendientes = len({c.cliente_id for c in cuotas_por_visitar})
+        clientes_gestionados_count = len(clientes_gestionados_ids)
+        total_clientes_jornada = clientes_pendientes + clientes_gestionados_count
+        progreso_jornada_pct = (
+            round((clientes_gestionados_count / total_clientes_jornada) * 100)
+            if total_clientes_jornada > 0
+            else 0
         )
 
         # Punto de inicio opcional desde GPS del cobrador (?origin_lat=...&origin_lon=...)
@@ -116,8 +171,9 @@ class RutaCobroDetailView(RoleRequiredMixin, DetailView):
         except (TypeError, ValueError):
             punto_inicio = None
 
-        plan_ruta = construir_paradas_ruta(cuotas_pendientes, punto_inicio=punto_inicio)
+        plan_ruta = construir_paradas_ruta(cuotas_por_visitar, punto_inicio=punto_inicio)
 
+        next_ruta_url = self.request.get_full_path()
         paradas_serializadas = [
             {
                 'orden': p['orden'],
@@ -131,27 +187,51 @@ class RutaCobroDetailView(RoleRequiredMixin, DetailView):
                 'cantidad_cuotas': len(p['cuotas']),
                 'tiene_vencida': p['tiene_vencida'],
                 'distancia_tramo_km': p['distancia_tramo_km'],
-                'cobrar_url': f"{reverse('bonanza_cobros:pago_create')}?cuota={p['cuota_principal'].id}&next={self.request.path}",
-                'visita_url': f"{reverse('bonanza_cobros:visita_create')}?ruta={ruta.id}&cliente={p['cliente'].id}&cuota={p['cuota_principal'].id}&next={self.request.path}",
+                'cobrar_url': f"{reverse('bonanza_cobros:pago_create')}?cuota={p['cuota_principal'].id}&next={next_ruta_url}",
+                'visita_url': f"{reverse('bonanza_cobros:visita_create')}?ruta={ruta.id}&cliente={p['cliente'].id}&cuota={p['cuota_principal'].id}&next={next_ruta_url}",
                 'cliente_url': reverse('bonanza_clientes:cliente_detail', args=[p['cliente'].id]),
             }
             for p in plan_ruta['paradas_ordenadas']
         ]
 
+        gestionados_mapa = []
+        for g in gestionados_por_cliente.values():
+            coords = g['cliente'].coordenadas_efectivas
+            if coords:
+                gestionados_mapa.append({
+                    'cliente_id': g['cliente'].id,
+                    'cliente': str(g['cliente']),
+                    'direccion': g['cliente'].direccion,
+                    'lat': coords[0],
+                    'lon': coords[1],
+                    'tipo': g['tipo'],
+                    'etiqueta': g['etiqueta'],
+                    'cliente_url': reverse('bonanza_clientes:cliente_detail', args=[g['cliente'].id]),
+                })
+
         context.update({
+            'fecha_jornada': fecha_jornada,
+            'fecha_jornada_iso': fecha_jornada.isoformat(),
             'cuotas_pendientes': cuotas_pendientes,
+            'cuotas_por_visitar': cuotas_por_visitar,
             'total_por_cobrar': total_por_cobrar,
             'cuotas_vencidas_count': cuotas_vencidas_count,
             'clientes_pendientes': clientes_pendientes,
-            'pagos_jornada': pagos_jornada_qs,
+            'clientes_gestionados_count': clientes_gestionados_count,
+            'total_clientes_jornada': total_clientes_jornada,
+            'progreso_jornada_pct': progreso_jornada_pct,
+            'gestionados_hoy': list(gestionados_por_cliente.values()),
+            'clientes_gestionados_ids': clientes_gestionados_ids,
+            'pagos_jornada': pagos_jornada,
             'total_recaudado_jornada': total_recaudado_jornada,
-            'visitas_jornada': visitas_jornada_qs,
+            'visitas_jornada': visitas_jornada,
             'paradas_ordenadas': plan_ruta['paradas_ordenadas'],
             'paradas_sin_gps': plan_ruta['paradas_sin_gps'],
             'distancia_total_km': plan_ruta['distancia_total_km'],
             'google_maps_url': plan_ruta['google_maps_url'],
             'punto_inicio': punto_inicio,
             'paradas_json': json.dumps(paradas_serializadas, cls=DjangoJSONEncoder),
+            'gestionados_json': json.dumps(gestionados_mapa, cls=DjangoJSONEncoder),
             'origin_json': json.dumps(
                 {'lat': punto_inicio[0], 'lon': punto_inicio[1]} if punto_inicio else None,
                 cls=DjangoJSONEncoder,
@@ -166,6 +246,11 @@ class RutaCobroCreateView(RoleRequiredMixin, CreateView):
     form_class = RutaCobroForm
     template_name = 'bonanza_cobros/ruta_form.html'
     success_url = reverse_lazy('bonanza_cobros:ruta_list')
+
+    def get_initial(self):
+        initial = super().get_initial()
+        initial['fecha_programada'] = timezone.localdate().isoformat()
+        return initial
 
     def form_valid(self, form):
         messages.success(self.request, 'Ruta de cobro creada correctamente.')

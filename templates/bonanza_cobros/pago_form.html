@@ -1,17 +1,39 @@
 {% extends 'base.html' %}
 {% load crispy_forms_tags %}
 
+{% block title %}{% if object %}Editar{% else %}Registrar{% endif %} Pago{% endblock %}
+
 {% block content %}
-<div class="container mt-4">
+<div class="container mt-4" style="max-width: 760px;">
     <h2>{% if object %}Editar{% else %}Registrar{% endif %} Pago</h2>
-    <form method="post">
-        {% csrf_token %}
-        {% if next_url %}
-        <input type="hidden" name="next" value="{{ next_url }}">
-        {% endif %}
-        {{ form|crispy }}
-        <button type="submit" class="btn btn-success mt-2">Guardar</button>
-        <a href="{% url 'bonanza_cobros:pago_list' %}" class="btn btn-secondary mt-2">Cancelar</a>
-    </form>
+    <div class="card p-4 shadow-sm mt-3">
+        <form method="post" enctype="multipart/form-data">
+            {% csrf_token %}
+            {% if next_url %}
+            <input type="hidden" name="next" value="{{ next_url }}">
+            {% endif %}
+            {{ form|crispy }}
+            <button type="submit" class="btn btn-success mt-2">Guardar</button>
+            <a href="{{ next_url|default:'/cobros/pagos/' }}" class="btn btn-secondary mt-2">Cancelar</a>
+        </form>
+    </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const latInput = document.getElementById('id_latitud');
+    const lonInput = document.getElementById('id_longitud');
+    if (navigator.geolocation && latInput && lonInput && !latInput.value && !lonInput.value) {
+        navigator.geolocation.getCurrentPosition(
+            function (pos) {
+                latInput.value = pos.coords.latitude.toFixed(7);
+                lonInput.value = pos.coords.longitude.toFixed(7);
+            },
+            function () {}
+        );
+    }
+});
+</script>
 {% endblock %}

@@ -603,7 +603,8 @@ class VentaDeleteView(RoleRequiredMixin, DeleteView):
             bodega = getattr(venta.zona, 'bodega', None)
             detalles = list(VentaDetalle.objects.filter(venta=venta).select_related('producto'))
 
-            if bodega:
+            # Solo restaurar stock si la venta no estaba ya cancelada (evitar doble reposición)
+            if bodega and venta.estado != 'cancelada':
                 for d in detalles:
                     inv = (
                         InventarioBodega.objects.select_for_update()
@@ -629,8 +630,91 @@ class VentaDeleteView(RoleRequiredMixin, DeleteView):
             VentaDetalle.objects.filter(venta=venta).delete()
             response = super().form_valid(form)
 
-        messages.success(self.request, f"Venta #{venta_id} eliminada y stock restaurado correctamente.")
+        messages.success(self.request, f"Venta #{venta_id} eliminada correctamente.")
         return response
+
+
+class VentaCancelarView(RoleRequiredMixin, View):
+    """Cancelación / devolución formal de venta: reingresa stock, anula cuotas sin pagos y guarda auditoría."""
+    allowed_roles = ('admin',)
+    template_name = 'bonanza_ventas/venta_confirm_cancel.html'
+
+    def get(self, request, pk, *args, **kwargs):
+        venta = get_object_or_404(
+            Venta.objects.select_related('cliente', 'vendedor', 'zona__bodega').prefetch_related('detalles__producto', 'cuotas__pagos'),
+            pk=pk,
+        )
+        if venta.estado == 'cancelada':
+            messages.info(request, f"La Venta #{venta.id} ya se encuentra cancelada.")
+            return redirect('ventas:venta_detalle', pk=venta.pk)
+        cuotas_anulables = venta.cuotas.filter(pagado=False, pagos__isnull=True).count()
+        return render(request, self.template_name, {
+            'venta': venta,
+            'cuotas_anulables': cuotas_anulables,
+        })
+
+    def post(self, request, pk, *args, **kwargs):
+        venta = get_object_or_404(
+            Venta.objects.select_related('zona__bodega').prefetch_related('detalles__producto'),
+            pk=pk,
+        )
+        if venta.estado == 'cancelada':
+            messages.info(request, f"La Venta #{venta.id} ya estaba cancelada.")
+            return redirect('ventas:venta_detalle', pk=venta.pk)
+
+        motivo = (request.POST.get('motivo_cancelacion') or '').strip()
+        if not motivo:
+            messages.error(request, "Debe indicar el motivo de la cancelación o devolución.")
+            cuotas_anulables = venta.cuotas.filter(pagado=False, pagos__isnull=True).count()
+            return render(request, self.template_name, {
+                'venta': venta,
+                'cuotas_anulables': cuotas_anulables,
+            })
+
+        with transaction.atomic():
+            bodega = getattr(venta.zona, 'bodega', None)
+            if bodega:
+                for d in venta.detalles.all():
+                    inv = (
+                        InventarioBodega.objects.select_for_update()
+                        .filter(bodega=bodega, producto=d.producto)
+                        .first()
+                    )
+                    if inv:
+                        stock_ant = inv.cantidad
+                        inv.cantidad += d.cantidad
+                        inv.save(update_fields=['cantidad'])
+                    else:
+                        stock_ant = 0
+                        inv = InventarioBodega.objects.create(
+                            bodega=bodega,
+                            producto=d.producto,
+                            cantidad=d.cantidad,
+                            cantidad_minima=1,
+                        )
+                    MovimientoInventario.objects.create(
+                        bodega=bodega,
+                        producto=d.producto,
+                        tipo='devolucion_venta',
+                        cantidad=d.cantidad,
+                        stock_anterior=stock_ant,
+                        stock_nuevo=inv.cantidad,
+                        usuario=request.user,
+                        venta=venta,
+                        observacion=f'Devolución / Cancelación Venta #{venta.id}: {motivo[:120]}',
+                    )
+
+            cuotas_eliminadas, _ = venta.cuotas.filter(pagado=False, pagos__isnull=True).delete()
+            venta.estado = 'cancelada'
+            venta.motivo_cancelacion = motivo[:255]
+            venta.fecha_cancelacion = timezone.now()
+            venta.save(update_fields=['estado', 'motivo_cancelacion', 'fecha_cancelacion'])
+
+        messages.success(
+            request,
+            f"Venta #{venta.id} cancelada: mercancía reingresada a inventario y {cuotas_eliminadas} cuota(s) pendiente(s) anulada(s).",
+        )
+        return redirect('ventas:venta_detalle', pk=venta.pk)
 
 
 class VentaDetailView(RoleRequiredMixin, DetailView):

@@ -20,7 +20,8 @@
                     <th>Método</th>
                     <th>Monto Pagado</th>
                     <th>Fecha</th>
-                    <th>Comprobante</th>
+                    <th>Comprobante / Evidencia</th>
+                    <th>GPS</th>
                     <th>Acciones</th>
                 </tr>
             </thead>
@@ -40,7 +41,22 @@
                     <td><span class="badge bg-info text-dark">{{ pago.get_metodo_pago_display }}</span></td>
                     <td class="fw-semibold text-success">${{ pago.monto_pagado|floatformat:2 }}</td>
                     <td>{{ pago.fecha_pago|date:"d/m/Y H:i" }}</td>
-                    <td>{{ pago.comprobante|default:"-" }}</td>
+                    <td>
+                        {{ pago.comprobante|default:"-" }}
+                        {% if pago.evidencia %}
+                        <a href="{{ pago.evidencia.url }}" target="_blank" rel="noopener" class="badge bg-primary text-decoration-none ms-1" title="Ver evidencia adjunta">
+                            <i class="bi bi-paperclip"></i> Adjunto
+                        </a>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if pago.latitud and pago.longitud %}
+                        <a href="https://www.google.com/maps/search/?api=1&query={{ pago.latitud|stringformat:'f' }},{{ pago.longitud|stringformat:'f' }}"
+                           target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary" title="Ver ubicación GPS del cobro">
+                            <i class="bi bi-geo-alt-fill"></i>
+                        </a>
+                        {% else %}-{% endif %}
+                    </td>
                     <td class="text-nowrap">
                         <a href="{% url 'bonanza_cobros:pago_recibo' pago.id %}" class="btn btn-sm btn-outline-secondary" title="Ver Recibo"><i class="bi bi-printer"></i></a>
                         <a href="{% url 'bonanza_cobros:pago_update' pago.id %}" class="btn btn-sm btn-warning" title="Editar"><i class="bi bi-pencil-square"></i></a>

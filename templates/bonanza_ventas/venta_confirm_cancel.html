@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+
+{% block title %}Cancelar / Devolver Venta #{{ venta.id }}{% endblock %}
+
+{% block content %}
+<div class="container mt-4" style="max-width: 720px;">
+    <div class="card border-danger shadow-sm">
+        <div class="card-header bg-danger text-white">
+            <i class="bi bi-arrow-return-left me-1"></i> Cancelar / Devolver Venta #{{ venta.id }}
+        </div>
+        <div class="card-body">
+            <p>
+                Al confirmar esta cancelación para <strong>{{ venta.cliente }}</strong> (Total: <strong>${{ venta.total|floatformat:2 }}</strong>):
+            </p>
+            <ul>
+                <li>Se reingresarán automáticamente al inventario de <strong>{{ venta.zona.bodega.nombre }}</strong>:
+                    <ul>
+                        {% for d in venta.detalles.all %}
+                        <li>{{ d.producto.nombre }} &times; <strong>{{ d.cantidad }}</strong></li>
+                        {% endfor %}
+                    </ul>
+                </li>
+                <li>Se anularán <strong>{{ cuotas_anulables }}</strong> cuota(s) pendiente(s) sin pagos registrados.</li>
+                <li>La venta quedará registrada con estado <strong>Cancelada</strong> (conservando el historial para auditoría).</li>
+            </ul>
+
+            {% if venta.total_abonado > 0 %}
+            <div class="alert alert-warning">
+                <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                Esta venta registra abonos por <strong>${{ venta.total_abonado|floatformat:2 }}</strong>. Recuerda gestionar el reembolso o saldo a favor con el cliente si corresponde.
+            </div>
+            {% endif %}
+
+            <form method="post">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label for="motivo_cancelacion" class="form-label fw-semibold">Motivo de cancelación / devolución *</label>
+                    <textarea id="motivo_cancelacion" name="motivo_cancelacion" class="form-control" rows="3" required
+                              placeholder="Ej. Devolución por garantía, cliente desistió de la compra, error en pedido..."></textarea>
+                </div>
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-danger">Confirmar Cancelación y Devolver Stock</button>
+                    <a href="{% url 'ventas:venta_detalle' venta.pk %}" class="btn btn-secondary">Volver</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

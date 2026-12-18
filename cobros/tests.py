@@ -1,7 +1,9 @@
+import tempfile
 from datetime import timedelta
 from decimal import Decimal
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -202,6 +204,9 @@ class CobrosFase1Tests(TestCase):
 
     def test_hoja_ruta_ordena_paradas_con_gps_y_separa_sin_gps(self):
         self.client.force_login(self.user)
+        # El abono inicial de setUp fue ayer para que Sofía siga pendiente hoy
+        self.pago.fecha_pago = timezone.now() - timedelta(days=1)
+        self.pago.save(update_fields=['fecha_pago'])
         # Cliente principal (Sofía) tiene GPS lejano
         self.cliente.latitud = Decimal('8.7600000')
         self.cliente.longitud = Decimal('-75.8800000')
@@ -255,6 +260,71 @@ class CobrosFase1Tests(TestCase):
         self.assertEqual(len(resp.context['paradas_sin_gps']), 1)
         self.assertEqual(resp.context['paradas_sin_gps'][0]['cliente'].id, cliente_sin_gps.id)
         self.assertIn('google.com/maps/dir', resp.context['google_maps_url'])
+
+    def test_ruta_dinamica_excluye_gestionados_hoy_por_pago_o_promesa(self):
+        self.client.force_login(self.user)
+        # Sofía ya tiene self.pago registrado HOY -> debe quedar como gestionada hoy (fuera de paradas pendientes)
+        self.cliente.latitud = Decimal('8.7600000')
+        self.cliente.longitud = Decimal('-75.8800000')
+        self.cliente.save()
+
+        # Cliente 2 con promesa de pago hoy -> también sale del recorrido pendiente
+        cliente_promesa = Cliente.objects.create(
+            identificacion='8010',
+            nombre='Jorge',
+            apellido='Promesa',
+            codeudor='Luis',
+            telefono='3003334455',
+            direccion='Calle 2',
+            zona=self.zona,
+            municipio=self.municipio,
+            latitud=Decimal('8.7200000'),
+            longitud=Decimal('-75.8800000'),
+        )
+        cuota_prom = Cuota.objects.create(
+            cliente=cliente_promesa,
+            monto=Decimal('40000.00'),
+            fecha_vencimiento=timezone.localdate(),
+            pagado=False,
+        )
+        VisitaCobro.objects.create(
+            ruta=self.ruta,
+            cliente=cliente_promesa,
+            cuota=cuota_prom,
+            cobrador=self.cobrador,
+            resultado='promesa_pago',
+            fecha_promesa=timezone.localdate() + timedelta(days=3),
+            observaciones='Paga el lunes',
+        )
+
+        # Cliente 3 sin gestionar hoy -> único que debe quedar en el recorrido dinámico pendiente
+        cliente_pend = Cliente.objects.create(
+            identificacion='8011',
+            nombre='Lucía',
+            apellido='Pendiente',
+            codeudor='Ana',
+            telefono='3004445566',
+            direccion='Calle 3',
+            zona=self.zona,
+            municipio=self.municipio,
+            latitud=Decimal('8.7300000'),
+            longitud=Decimal('-75.8800000'),
+        )
+        Cuota.objects.create(
+            cliente=cliente_pend,
+            monto=Decimal('35000.00'),
+            fecha_vencimiento=timezone.localdate(),
+            pagado=False,
+        )
+
+        resp = self.client.get(reverse('bonanza_cobros:ruta_hoja', args=[self.ruta.pk]))
+        self.assertEqual(resp.status_code, 200)
+        paradas = resp.context['paradas_ordenadas']
+        self.assertEqual(len(paradas), 1)
+        self.assertEqual(paradas[0]['cliente'].id, cliente_pend.id)
+        self.assertEqual(resp.context['clientes_gestionados_count'], 2)
+        self.assertEqual(resp.context['clientes_pendientes'], 1)
+        self.assertEqual(resp.context['progreso_jornada_pct'], 67)
 
     def test_enlaces_whatsapp_recibo_y_recordatorio(self):
         from .whatsapp import normalizar_telefono_whatsapp, url_whatsapp_recibo, url_whatsapp_recordatorio_cuota
@@ -364,3 +434,49 @@ class CobrosFase1Tests(TestCase):
             self.client.get(reverse('bonanza_clientes:cliente_detail', args=[self.cliente.pk])),
             'Acordado pago en efectivo',
         )
+
+    def test_pago_con_gps_y_evidencia_valida_e_invalida(self):
+        self.client.force_login(self.user)
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                # 1. Extensión inválida (.exe) debe ser rechazada
+                mal_archivo = SimpleUploadedFile('virus.exe', b'bad', content_type='application/octet-stream')
+                resp_bad = self.client.post(
+                    reverse('bonanza_cobros:pago_create'),
+                    {
+                        'cuota': self.cuota.id,
+                        'cobrador': self.cobrador.id,
+                        'monto_pagado': '10000.00',
+                        'metodo_pago': 'nequi',
+                        'fecha_pago': timezone.localtime().strftime('%Y-%m-%dT%H:%M'),
+                        'evidencia': mal_archivo,
+                    },
+                )
+                self.assertEqual(resp_bad.status_code, 200)
+                self.assertContains(resp_bad, 'Formato no permitido')
+
+                # 2. Imagen válida (.png) + GPS se guarda y muestra en recibo y lista
+                buen_archivo = SimpleUploadedFile('nequi_recibo.png', b'\x89PNG\r\n\x1a\nfake', content_type='image/png')
+                resp_ok = self.client.post(
+                    reverse('bonanza_cobros:pago_create'),
+                    {
+                        'cuota': self.cuota.id,
+                        'cobrador': self.cobrador.id,
+                        'monto_pagado': '10000.00',
+                        'metodo_pago': 'nequi',
+                        'comprobante': 'NEQ-777',
+                        'fecha_pago': timezone.localtime().strftime('%Y-%m-%dT%H:%M'),
+                        'latitud': '8.7479840',
+                        'longitud': '-75.8814280',
+                        'evidencia': buen_archivo,
+                    },
+                )
+                self.assertRedirects(resp_ok, reverse('bonanza_cobros:pago_list'))
+                pago_nuevo = Pago.objects.latest('id')
+                self.assertTrue(bool(pago_nuevo.evidencia))
+                self.assertTrue(pago_nuevo.evidencia_es_imagen)
+                self.assertEqual(pago_nuevo.latitud, Decimal('8.7479840'))
+
+                recibo_resp = self.client.get(reverse('bonanza_cobros:pago_recibo', args=[pago_nuevo.pk]))
+                self.assertContains(recibo_resp, 'Evidencia / Comprobante Adjunto')
+                self.assertContains(recibo_resp, 'Ver en mapa')

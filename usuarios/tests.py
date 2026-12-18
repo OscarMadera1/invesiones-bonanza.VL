@@ -136,6 +136,7 @@ class RolesYPermisosFase3Tests(TestCase):
         self.assertEqual(self.client.get(reverse('bonanza_cobros:pago_list')).status_code, 403)
         self.assertEqual(self.client.get(reverse('inventario:lista_movimientos')).status_code, 403)
         self.assertEqual(self.client.get(reverse('reportes_panel')).status_code, 403)
+        self.assertEqual(self.client.get(reverse('ventas:venta_cancelar', args=[self.venta_propia.pk])).status_code, 403)
         self.assertEqual(self.client.get(reverse('ventas:venta_eliminar', args=[self.venta_propia.pk])).status_code, 403)
 
     def test_permisos_y_alcance_cobrador(self):

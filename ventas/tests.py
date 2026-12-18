@@ -439,3 +439,64 @@ class VentasFase1Tests(TestCase):
         sw_resp = self.client.get(reverse('pwa_service_worker'))
         self.assertEqual(sw_resp.status_code, 200)
         self.assertIn('application/javascript', sw_resp['Content-Type'])
+
+    def test_cancelar_venta_reingresa_stock_anula_cuotas_y_evita_doble_reposicion(self):
+        self.client.force_login(self.user)
+        # Crear venta a crédito de 2 unidades (stock 10 -> 8)
+        self.client.post(
+            reverse('ventas:venta_crear'),
+            {
+                'cliente': self.cliente.id,
+                'vendedor': self.vendedor.id,
+                'descuento': '0',
+                'municipio': self.municipio.id,
+                'zona': self.zona.id,
+                'estado': 'pendiente',
+                'tipo_venta': 'credito',
+                'cuota_inicial': '40000.00',
+                'numero_cuotas': '2',
+                'periodicidad': 'semanal',
+                'producto[]': [str(self.producto.id)],
+                'cantidad[]': ['2'],
+            },
+        )
+        venta = Venta.objects.latest('id')
+        self.inventario.refresh_from_db()
+        self.assertEqual(self.inventario.cantidad, 8)
+        self.assertEqual(venta.cuotas.count(), 2)
+
+        # Cancelar sin motivo debe fallar
+        resp_sin_motivo = self.client.post(reverse('ventas:venta_cancelar', args=[venta.pk]), {'motivo_cancelacion': '  '})
+        self.assertEqual(resp_sin_motivo.status_code, 200)
+        venta.refresh_from_db()
+        self.assertEqual(venta.estado, 'pendiente')
+
+        # Cancelar con motivo reingresa stock (8 -> 10), anula cuotas y marca cancelada
+        resp_ok = self.client.post(
+            reverse('ventas:venta_cancelar', args=[venta.pk]),
+            {'motivo_cancelacion': 'Devolución por garantía de motor'},
+        )
+        self.assertRedirects(resp_ok, reverse('ventas:venta_detalle', args=[venta.pk]))
+        venta.refresh_from_db()
+        self.inventario.refresh_from_db()
+        self.assertEqual(venta.estado, 'cancelada')
+        self.assertEqual(venta.saldo_pendiente, Decimal('0.00'))
+        self.assertEqual(venta.motivo_cancelacion, 'Devolución por garantía de motor')
+        self.assertIsNotNone(venta.fecha_cancelacion)
+        self.assertEqual(self.inventario.cantidad, 10)
+        self.assertEqual(venta.cuotas.count(), 0)
+        self.assertTrue(
+            MovimientoInventario.objects.filter(
+                venta=venta, tipo='devolucion_venta', cantidad=2, stock_anterior=8, stock_nuevo=10
+            ).exists()
+        )
+
+        # Intentar cancelar por segunda vez NO vuelve a sumar stock
+        self.client.post(reverse('ventas:venta_cancelar', args=[venta.pk]), {'motivo_cancelacion': 'Otro'})
+        self.inventario.refresh_from_db()
+        self.assertEqual(self.inventario.cantidad, 10)
+
+        # Eliminar una venta ya cancelada NO vuelve a sumar stock
+        self.client.post(reverse('ventas:venta_eliminar', args=[venta.pk]))
+        self.inventario.refresh_from_db()
+        self.assertEqual(self.inventario.cantidad, 10)

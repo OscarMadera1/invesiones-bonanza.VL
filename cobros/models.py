@@ -73,8 +73,18 @@ class Pago(models.Model):
     monto_pagado = models.DecimalField(max_digits=10, decimal_places=2)
     metodo_pago = models.CharField(max_length=20, choices=METODO_PAGO_CHOICES, default='efectivo')
     comprobante = models.CharField(max_length=50, blank=True, null=True)
+    evidencia = models.FileField(upload_to='comprobantes_pagos/%Y/%m/', blank=True, null=True)
+    latitud = models.DecimalField(max_digits=9, decimal_places=7, null=True, blank=True)
+    longitud = models.DecimalField(max_digits=10, decimal_places=7, null=True, blank=True)
     fecha_pago = models.DateTimeField(default=timezone.now)
     observaciones = models.TextField(blank=True, null=True)
+
+    @property
+    def evidencia_es_imagen(self):
+        if not self.evidencia or not self.evidencia.name:
+            return False
+        nombre = self.evidencia.name.lower()
+        return nombre.endswith(('.jpg', '.jpeg', '.png', '.webp', '.gif'))
 
     def save(self, *args, **kwargs):
         cuota_anterior_id = None

@@ -21,6 +21,7 @@
 .route-marker-vencida { background-color: #dc3545; }
 .route-marker-pendiente { background-color: #f39c12; }
 .route-marker-inicio { background-color: #0d6efd; }
+.route-marker-gestionado { background-color: #198754; opacity: 0.85; }
 
 @media print {
     #sidebar, .navbar-top, footer, .no-print {
@@ -40,12 +41,20 @@
         <div>
             <h2 class="mb-0"><i class="fas fa-route me-2"></i>Hoja de Ruta: {{ ruta.nombre }}</h2>
             <small class="text-muted">
-                Fecha: <strong>{{ ruta.fecha_programada|date:"d/m/Y" }}</strong> ·
+                Jornada: <strong>{{ fecha_jornada|date:"d/m/Y" }}</strong> ·
                 Cobrador: <strong>{{ ruta.cobrador }}</strong> ·
                 Zona/Municipio: <strong>{{ ruta.zona|default:ruta.municipio }}</strong>
             </small>
         </div>
-        <div class="d-flex flex-wrap gap-2 no-print">
+        <div class="d-flex flex-wrap align-items-center gap-2 no-print">
+            <form method="get" class="d-flex align-items-center gap-1">
+                {% if punto_inicio %}
+                <input type="hidden" name="origin_lat" value="{{ punto_inicio.0 }}">
+                <input type="hidden" name="origin_lon" value="{{ punto_inicio.1 }}">
+                {% endif %}
+                <input type="date" name="fecha" value="{{ fecha_jornada_iso }}" class="form-control form-control-sm"
+                       style="width: auto;" onchange="this.form.submit()" title="Cambiar fecha de jornada">
+            </form>
             <button type="button" id="btnOptimizarGps" class="btn btn-outline-primary btn-sm">
                 <i class="bi bi-crosshair"></i> Optimizar desde mi GPS
             </button>
@@ -69,9 +78,14 @@
         <div class="col-md-3">
             <div class="card">
                 <div class="card-body">
-                    <div class="text-muted small text-uppercase">Clientes por Visitar</div>
+                    <div class="text-muted small text-uppercase">Pendientes por Visitar</div>
                     <div class="fs-4 fw-bold">{{ clientes_pendientes }}</div>
-                    <small class="text-muted">{{ paradas_ordenadas|length }} con GPS · {{ paradas_sin_gps|length }} sin GPS</small>
+                    <small class="text-muted">
+                        {{ paradas_ordenadas|length }} con GPS · {{ clientes_gestionados_count }} gestionado{{ clientes_gestionados_count|pluralize:"s" }} ({{ progreso_jornada_pct }}%)
+                    </small>
+                    <div class="progress mt-1" style="height: 6px;">
+                        <div class="progress-bar bg-success" role="progressbar" style="width: {{ progreso_jornada_pct }}%;" aria-valuenow="{{ progreso_jornada_pct }}" aria-valuemin="0" aria-valuemax="100"></div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -98,7 +112,7 @@
                 <div class="card-body">
                     <div class="text-muted small text-uppercase">Recaudado en Jornada</div>
                     <div class="fs-4 fw-bold text-success">${{ total_recaudado_jornada|floatformat:2 }}</div>
-                    <small class="text-muted">{{ pagos_jornada|length }} pago{{ pagos_jornada|length|pluralize:"s" }} hoy</small>
+                    <small class="text-muted">{{ pagos_jornada|length }} pago{{ pagos_jornada|length|pluralize:"s" }} el {{ fecha_jornada|date:"d/m" }}</small>
                 </div>
             </div>
         </div>
@@ -107,20 +121,34 @@
     <!-- Mapa interactivo del recorrido optimizado -->
     <div class="card mb-4 no-print">
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <span><i class="fas fa-map-marked-alt me-2"></i>Mapa de Recorrido Optimizado</span>
-            <div class="small">
-                <span class="badge bg-danger me-1">En mora</span>
-                <span class="badge bg-warning text-dark me-1">Pendiente</span>
+            <span><i class="fas fa-map-marked-alt me-2"></i>Mapa de Recorrido Dinámico (Solo Pendientes)</span>
+            <div class="d-flex flex-wrap align-items-center gap-2 small">
+                <span class="badge bg-danger">En mora</span>
+                <span class="badge bg-warning text-dark">Pendiente</span>
                 {% if punto_inicio %}<span class="badge bg-primary">Mi ubicación inicio</span>{% endif %}
+                {% if clientes_gestionados_count > 0 %}
+                <div class="form-check form-switch mb-0 ms-2 text-white">
+                    <input class="form-check-input" type="checkbox" id="toggleGestionadosMapa">
+                    <label class="form-check-label" for="toggleGestionadosMapa">
+                        Mostrar gestionados hoy ({{ clientes_gestionados_count }})
+                    </label>
+                </div>
+                {% endif %}
             </div>
         </div>
         <div class="card-body">
             {% if paradas_ordenadas %}
                 <div id="mapRutaCobro" style="height: 430px; border-radius: 8px;"></div>
+            {% elif clientes_gestionados_count > 0 %}
+                <div class="alert alert-success mb-2">
+                    <i class="bi bi-check-circle-fill me-1"></i>
+                    <strong>¡Recorrido al día!</strong> Todos los clientes con GPS de esta ruta ya fueron gestionados el {{ fecha_jornada|date:"d/m/Y" }} (pago o promesa/visita).
+                </div>
+                <div id="mapRutaCobro" style="height: 360px; border-radius: 8px;"></div>
             {% else %}
                 <div class="alert alert-info mb-0">
                     <i class="bi bi-info-circle me-1"></i>
-                    Aún no hay clientes con coordenadas GPS en esta ruta. Edita un cliente o registra una venta con ubicación GPS para visualizar el recorrido optimizado.
+                    Aún no hay clientes con coordenadas GPS pendientes en esta ruta. Edita un cliente o registra una venta con ubicación GPS para visualizar el recorrido optimizado.
                 </div>
             {% endif %}
         </div>
@@ -285,7 +313,9 @@
                         <td>{{ cuota.fecha_vencimiento|date:"d/m/Y" }}</td>
                         <td class="fw-bold text-danger">${{ cuota.saldo_pendiente|floatformat:2 }}</td>
                         <td>
-                            {% if cuota.esta_vencida %}
+                            {% if cuota.cliente_id in clientes_gestionados_ids %}
+                                <span class="badge bg-success">Gestionado hoy</span>
+                            {% elif cuota.esta_vencida %}
                                 <span class="badge bg-danger">Vencida</span>
                             {% else %}
                                 <span class="badge bg-warning text-dark">Pendiente</span>
@@ -307,9 +337,9 @@
         </div>
     </div>
 
-    <!-- Pagos registrados en la fecha de la ruta -->
+    <!-- Pagos registrados en la fecha de la jornada -->
     <div class="card">
-        <div class="card-header">Pagos Recaudados el {{ ruta.fecha_programada|date:"d/m/Y" }}</div>
+        <div class="card-header">Pagos Recaudados el {{ fecha_jornada|date:"d/m/Y" }}</div>
         <div class="card-body table-responsive">
             {% if pagos_jornada %}
             <table class="table table-sm table-hover mb-0">
@@ -348,7 +378,7 @@
 
     <!-- Visitas y novedades registradas en la jornada -->
     <div class="card mt-4">
-        <div class="card-header">Visitas sin Pago / Promesas Registradas el {{ ruta.fecha_programada|date:"d/m/Y" }}</div>
+        <div class="card-header">Visitas sin Pago / Promesas Registradas el {{ fecha_jornada|date:"d/m/Y" }}</div>
         <div class="card-body table-responsive">
             {% if visitas_jornada %}
             <table class="table table-sm table-hover mb-0">
@@ -381,6 +411,7 @@
 </div>
 
 <script id="paradas_data" type="application/json">{{ paradas_json|safe }}</script>
+<script id="gestionados_data" type="application/json">{{ gestionados_json|safe }}</script>
 <script id="origin_data" type="application/json">{{ origin_json|safe }}</script>
 {% endblock %}
 
@@ -418,8 +449,9 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!mapContainer) return;
 
     const paradas = JSON.parse(document.getElementById('paradas_data').textContent || '[]');
+    const gestionados = JSON.parse(document.getElementById('gestionados_data').textContent || '[]');
     const origin = JSON.parse(document.getElementById('origin_data').textContent || 'null');
-    if (!paradas.length) return;
+    if (!paradas.length && !gestionados.length) return;
 
     const osmLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
@@ -435,8 +467,9 @@ document.addEventListener('DOMContentLoaded', function () {
         attribution: 'Tiles &copy; Esri'
     });
 
+    const primerPunto = paradas.length ? [paradas[0].lat, paradas[0].lon] : [gestionados[0].lat, gestionados[0].lon];
     const map = L.map('mapRutaCobro', {
-        center: [paradas[0].lat, paradas[0].lon],
+        center: primerPunto,
         zoom: 13,
         layers: [osmLayer]
     });
@@ -486,14 +519,65 @@ document.addEventListener('DOMContentLoaded', function () {
         latLngs.push([p.lat, p.lon]);
     });
 
-    // Polilínea base inmediata (Haversine) como respaldo
+    // Capa separada para clientes ya gestionados hoy (pago o promesa/visita) — oculta por defecto
+    const gestionadosLayer = L.layerGroup();
+    const gestionadosCoords = [];
+    gestionados.forEach(function (g) {
+        const iconOk = L.divIcon({
+            className: '',
+            html: '<div class="route-marker route-marker-gestionado"><i class="fas fa-check" style="font-size:12px;"></i></div>',
+            iconSize: [28, 28],
+            iconAnchor: [14, 14]
+        });
+        L.marker([g.lat, g.lon], { icon: iconOk })
+            .bindPopup(`
+                <div>
+                    <strong>${g.cliente}</strong><br>
+                    <span class="badge bg-success mb-1">Gestionado hoy</span><br>
+                    <small>${g.etiqueta}</small><br>
+                    <small class="text-muted">${g.direccion}</small><br>
+                    <a href="${g.cliente_url}" class="btn btn-sm btn-outline-primary mt-2">Ver cuenta</a>
+                </div>
+            `)
+            .addTo(gestionadosLayer);
+        gestionadosCoords.push([g.lat, g.lon]);
+    });
+
+    const toggleGestionados = document.getElementById('toggleGestionadosMapa');
+    if (toggleGestionados) {
+        toggleGestionados.addEventListener('change', function () {
+            if (this.checked) {
+                gestionadosLayer.addTo(map);
+            } else {
+                map.removeLayer(gestionadosLayer);
+            }
+        });
+    }
+
+    // Si ya no quedan pendientes hoy, mostrar los gestionados automáticamente para referencia visual
+    if (!paradas.length && gestionadosCoords.length) {
+        gestionadosLayer.addTo(map);
+        if (toggleGestionados) toggleGestionados.checked = true;
+        if (gestionadosCoords.length === 1) {
+            map.setView(gestionadosCoords[0], 15);
+        } else {
+            map.fitBounds(L.latLngBounds(gestionadosCoords), { padding: [35, 35] });
+        }
+        return;
+    }
+
+    // Polilínea base inmediata (Haversine) solo para las paradas pendientes por realizar
     const fallbackLine = L.polyline(latLngs, {
         color: '#0d6efd',
         weight: 4,
         opacity: 0.65,
         dashArray: '6, 8'
     }).addTo(map);
-    map.fitBounds(fallbackLine.getBounds(), { padding: [35, 35] });
+    if (latLngs.length === 1) {
+        map.setView(latLngs[0], 15);
+    } else if (latLngs.length > 1) {
+        map.fitBounds(fallbackLine.getBounds(), { padding: [35, 35] });
+    }
 
     // Intentar trazar recorrido real por calles con OSRM (gratuito, basado en OSM)
     if (latLngs.length >= 2) {
